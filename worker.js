@@ -1,13 +1,13 @@
+const FIREBASE_PROJECT_ID = "pantura-remi";
+const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const host = (request.headers.get("Host") || url.hostname || "").toLowerCase();
-    const isYukiHost = host.startsWith("yuki.") || url.pathname === "/yuki" || url.pathname.startsWith("/yuki/");
-
     const cors = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
     };
 
     if (request.method === "OPTIONS") {
@@ -18,20 +18,11 @@ export default {
       return new Response("Missing REM_ROOMS binding", { status: 500, headers: cors });
     }
 
-    const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global"));
+    const id = env.REM_ROOMS.idFromName("global");
+    const stub = env.REM_ROOMS.get(id);
 
-    if (
-      url.pathname.startsWith("/api/") ||
-      url.pathname === "/ws" ||
-      url.pathname.startsWith("/ws/")
-    ) {
+    if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
       return stub.fetch(request);
-    }
-
-    if (isYukiHost && env.ASSETS) {
-      const yukiReq = new Request(new URL("/yuki.html", url.origin).toString(), request);
-      const res = await env.ASSETS.fetch(yukiReq);
-      if (res.status !== 404) return res;
     }
 
     if (env.ASSETS) {
@@ -39,7 +30,8 @@ export default {
       if (assetRes.status !== 404) return assetRes;
       const accept = request.headers.get("Accept") || "";
       if (request.method === "GET" && accept.includes("text/html")) {
-        return env.ASSETS.fetch(new Request(new URL("/index.html", url.origin).toString(), request));
+        const indexUrl = new URL("/index.html", url.origin);
+        return env.ASSETS.fetch(new Request(indexUrl.toString(), request));
       }
       return assetRes;
     }
@@ -52,14 +44,19 @@ export class RemRoomDO {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    this.sessions = new Map();
-    this.sockets = new Map();
-    this.wsMeta = new Map();
-    this.queue = new Map();
-    this.rooms = new Map();
-    this.adminTokens = new Map(); // token -> { username, exp }
-    this.adminAuth = null;
+    this.sessions = new Map();   // keyLower -> { username, userId, sessionId, roomCode, lastSeen }
+    this.sockets = new Map();    // keyLower -> Map(sessionId -> ws)
+    this.wsMeta = new Map();     // ws -> { key, username, sessionId, isReplaced }
+    this.queue = new Map();      // keyLower -> { username, userId, sessionId, joinedAt }
+    this.rooms = new Map();      // code -> { code, hostKey, players: [], started: false, state: {} }
+    this.adminTokens = new Map();// token -> expiresAt
+    this.adminCreds = null;      // { username, passHash }
     this.loaded = false;
+  }
+
+  async sha256(text) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   async ensureLoaded() {
@@ -69,28 +66,51 @@ export class RemRoomDO {
     for (const [k, v] of savedSessions) this.sessions.set(k, v);
     for (const [k, v] of savedRooms) this.rooms.set(k, v);
 
-    let auth = await this.state.storage.get("admin_auth");
-    if (!auth) {
-      const salt = "pantura-yuki-salt-v1";
-      auth = {
-        username: "admin",
-        salt,
-        passHash: await this.sha256(`${salt}:admin`),
-      };
-      await this.state.storage.put("admin_auth", auth);
+    let creds = await this.state.storage.get("adminCreds");
+    if (!creds) {
+      creds = await this.loadAdminFromFirestore();
     }
-    this.adminAuth = auth;
+    if (!creds) {
+      creds = { username: "admin", passHash: await this.sha256("admin:admin") };
+      await this.saveAdminToFirestore(creds);
+    }
+    this.adminCreds = creds;
+    await this.state.storage.put("adminCreds", creds);
     this.loaded = true;
+  }
+
+  async loadAdminFromFirestore() {
+    try {
+      const res = await fetch(`${FIRESTORE_BASE}/admin_config/yuki`);
+      if (!res.ok) return null;
+      const doc = await res.json();
+      const f = doc.fields || {};
+      const username = f.username?.stringValue;
+      const passHash = f.passHash?.stringValue;
+      if (username && passHash) return { username, passHash };
+    } catch {}
+    return null;
+  }
+
+  async saveAdminToFirestore(creds) {
+    try {
+      await fetch(`${FIRESTORE_BASE}/admin_config/yuki`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            username: { stringValue: creds.username },
+            passHash: { stringValue: creds.passHash },
+            updatedAt: { stringValue: new Date().toISOString() },
+          },
+        }),
+      });
+    } catch {}
   }
 
   async persist() {
     await this.state.storage.put("sessions", Array.from(this.sessions.entries()));
     await this.state.storage.put("rooms", Array.from(this.rooms.entries()));
-  }
-
-  async sha256(text) {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   norm(name) {
@@ -101,43 +121,35 @@ export class RemRoomDO {
     return {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
     };
   }
 
-  getFirestoreBase() {
-    const projectId = this.env.FIREBASE_PROJECT_ID || "pantura-remi";
-    return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
-  }
-
-  verifyAdmin(request) {
-    const authHeader = request.headers.get("Authorization") || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    if (!token) return null;
-    const rec = this.adminTokens.get(token);
-    if (!rec || rec.exp < Date.now()) {
-      this.adminTokens.delete(token);
-      return null;
-    }
-    return rec;
-  }
-
-  countLiveOnline() {
+  countActiveOnline() {
     let count = 0;
     for (const [key, map] of this.sockets.entries()) {
-      let hasLive = false;
-      for (const [sid, ws] of map.entries()) {
-        const meta = this.wsMeta.get(ws);
-        if (ws && ws.readyState === 1 && meta && !meta.isReplaced) {
-          hasLive = true;
-        } else {
-          map.delete(sid);
+      let hasOpen = false;
+      for (const ws of map.values()) {
+        if (ws && ws.readyState === 1) {
+          hasOpen = true;
+          break;
         }
       }
-      if (hasLive) count++;
-      else this.sockets.delete(key);
+      if (hasOpen && this.sessions.has(key)) count++;
     }
     return count;
+  }
+
+  verifyAdminToken(request) {
+    const auth = request.headers.get("Authorization") || "";
+    const token = auth.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return false;
+    const exp = this.adminTokens.get(token);
+    if (!exp || exp < Date.now()) {
+      this.adminTokens.delete(token);
+      return false;
+    }
+    return true;
   }
 
   async fetch(request) {
@@ -150,14 +162,16 @@ export class RemRoomDO {
     }
 
     if (url.pathname === "/api/health") {
+      const online = this.countActiveOnline();
       return Response.json(
-        { ok: true, do: "online", online: this.countLiveOnline(), queue: this.queue.size, rooms: this.rooms.size },
+        { ok: true, do: "online", online, queue: this.queue.size, rooms: this.rooms.size },
         { headers: cors }
       );
     }
 
     if (url.pathname === "/api/presence") {
-      return Response.json({ ok: true, online: this.countLiveOnline(), queueCount: this.queue.size }, { headers: cors });
+      const online = this.countActiveOnline();
+      return Response.json({ ok: true, online, queueCount: this.queue.size }, { headers: cors });
     }
 
     if (url.pathname === "/api/session/login" && request.method === "POST") {
@@ -183,7 +197,6 @@ export class RemRoomDO {
       });
       await this.persist();
       this.broadcastPresence();
-
       return Response.json({ ok: true, activeRoomCode }, { headers: cors });
     }
 
@@ -192,7 +205,6 @@ export class RemRoomDO {
       const key = this.norm(body.username);
       const sessionId = String(body.sessionId || "").trim();
       const cur = this.sessions.get(key);
-
       if (cur && (!sessionId || cur.sessionId === sessionId)) {
         this.queue.delete(key);
         this.kickOtherSessions(key, null, "Anda telah logout.");
@@ -204,111 +216,115 @@ export class RemRoomDO {
       return Response.json({ ok: true }, { headers: cors });
     }
 
-    // --- ADMIN AUTH & CONFIG ---
+    // --- ADMIN YUKI API ---
     if (url.pathname === "/api/admin/login" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const u = String(body.username || "").trim();
       const p = String(body.password || "");
-      const hash = await this.sha256(`${this.adminAuth.salt}:${p}`);
-      if (u !== this.adminAuth.username || hash !== this.adminAuth.passHash) {
+      const hash = await this.sha256(`${u.toLowerCase()}:${p}`);
+      const ok =
+        u.toLowerCase() === this.adminCreds.username.toLowerCase() &&
+        (hash === this.adminCreds.passHash || (u === "admin" && p === "admin" && this.adminCreds.username === "admin"));
+      if (!ok) {
         return Response.json({ ok: false, error: "INVALID_ADMIN_CREDENTIALS" }, { status: 401, headers: cors });
       }
-      const token = crypto.randomUUID();
-      this.adminTokens.set(token, { username: u, exp: Date.now() + 1000 * 60 * 60 * 12 });
-      return Response.json({ ok: true, token, username: u }, { headers: cors });
+      const token = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      this.adminTokens.set(token, Date.now() + 1000 * 60 * 60 * 12);
+      return Response.json({ ok: true, token, adminUsername: this.adminCreds.username }, { headers: cors });
     }
 
-    if (url.pathname === "/api/admin/change-password" && request.method === "POST") {
-      const adm = this.verifyAdmin(request);
-      if (!adm) return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
-
+    if (url.pathname === "/api/admin/credentials" && request.method === "POST") {
+      if (!this.verifyAdminToken(request)) {
+        return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
+      }
       const body = await request.json().catch(() => ({}));
-      const currentPassword = String(body.currentPassword || "");
-      const newUsername = String(body.newUsername || this.adminAuth.username).trim();
-      const newPassword = String(body.newPassword || "");
-
-      const curHash = await this.sha256(`${this.adminAuth.salt}:${currentPassword}`);
-      if (curHash !== this.adminAuth.passHash) {
-        return Response.json({ ok: false, error: "WRONG_CURRENT_PASSWORD" }, { status: 400, headers: cors });
+      const newUser = String(body.username || "").trim();
+      const newPass = String(body.password || "");
+      if (newUser.length < 3 || newPass.length < 4) {
+        return Response.json({ ok: false, error: "MIN_LENGTH" }, { status: 400, headers: cors });
       }
-      if (newUsername.length < 3 || newPassword.length < 4) {
-        return Response.json({ ok: false, error: "WEAK_CREDENTIALS" }, { status: 400, headers: cors });
-      }
-
-      const salt = crypto.randomUUID();
-      this.adminAuth = {
-        username: newUsername,
-        salt,
-        passHash: await this.sha256(`${salt}:${newPassword}`),
-      };
-      await this.state.storage.put("admin_auth", this.adminAuth);
-      return Response.json({ ok: true, username: newUsername }, { headers: cors });
+      const creds = { username: newUser, passHash: await this.sha256(`${newUser.toLowerCase()}:${newPass}`) };
+      this.adminCreds = creds;
+      await this.state.storage.put("adminCreds", creds);
+      await this.saveAdminToFirestore(creds);
+      return Response.json({ ok: true, adminUsername: creds.username }, { headers: cors });
     }
 
     if (url.pathname === "/api/admin/players" && request.method === "GET") {
-      const adm = this.verifyAdmin(request);
-      if (!adm) return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
-
-      const res = await fetch(`${this.getFirestoreBase()}/players?pageSize=200`);
-      const data = await res.json().catch(() => ({}));
+      if (!this.verifyAdminToken(request)) {
+        return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
+      }
+      const res = await fetch(`${FIRESTORE_BASE}/players?pageSize=200`);
+      const data = await res.json();
       const players = (data.documents || []).map((doc) => {
         const f = doc.fields || {};
+        const userId = f.userId?.stringValue || doc.name.split("/").pop();
         const username = f.username?.stringValue || "";
-        const isOnline = this.sockets.has(this.norm(username));
         return {
-          docId: doc.name.split("/").pop(),
-          userId: f.userId?.stringValue || "",
+          userId,
           username,
           rankPoints: Number(f.rankPoints?.integerValue ?? 0),
           creditScore: Number(f.creditScore?.integerValue ?? 100),
           wins: Number(f.wins?.integerValue ?? 0),
           losses: Number(f.losses?.integerValue ?? 0),
-          banned: Boolean(f.banned?.booleanValue ?? false),
-          online: isOnline,
+          online: this.isUserOnline(this.norm(username)),
         };
       });
       return Response.json({ ok: true, players }, { headers: cors });
     }
 
-    if (url.pathname.startsWith("/api/admin/players/")) {
-      const adm = this.verifyAdmin(request);
-      if (!adm) return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
+    if (url.pathname === "/api/admin/players/update" && request.method === "POST") {
+      if (!this.verifyAdminToken(request)) {
+        return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
+      }
+      const body = await request.json().catch(() => ({}));
+      const userId = String(body.userId || "").trim();
+      if (!userId) return Response.json({ ok: false, error: "MISSING_USER_ID" }, { status: 400, headers: cors });
 
-      const docId = decodeURIComponent(url.pathname.replace("/api/admin/players/", ""));
-      const docUrl = `${this.getFirestoreBase()}/players/${encodeURIComponent(docId)}`;
+      const fields = {
+        username: { stringValue: String(body.username || "") },
+        rankPoints: { integerValue: String(Number(body.rankPoints ?? 0)) },
+        creditScore: { integerValue: String(Number(body.creditScore ?? 100)) },
+        wins: { integerValue: String(Number(body.wins ?? 0)) },
+        losses: { integerValue: String(Number(body.losses ?? 0)) },
+      };
+      const mask = ["username", "rankPoints", "creditScore", "wins", "losses"];
 
-      if (request.method === "DELETE") {
-        const delRes = await fetch(docUrl, { method: "DELETE" });
-        return Response.json({ ok: delRes.ok }, { status: delRes.ok ? 200 : 400, headers: cors });
+      if (body.newPassword && String(body.newPassword).length >= 4) {
+        const uLower = String(body.username || "").trim().toLowerCase();
+        fields.passHash = { stringValue: await this.sha256(`${uLower}:${String(body.newPassword)}`) };
+        mask.push("passHash");
       }
 
-      if (request.method === "PATCH") {
-        const body = await request.json().catch(() => ({}));
-        const curRes = await fetch(docUrl);
-        if (!curRes.ok) return Response.json({ ok: false, error: "NOT_FOUND" }, { status: 404, headers: cors });
-        const curDoc = await curRes.json();
-        const fields = { ...(curDoc.fields || {}) };
+      const query = mask.map((m) => `updateMask.fieldPaths=${encodeURIComponent(m)}`).join("&");
+      const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}?${query}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields }),
+      });
+      return Response.json({ ok: res.ok }, { status: res.ok ? 200 : 500, headers: cors });
+    }
 
-        if (typeof body.username === "string" && body.username.trim()) {
-          fields.username = { stringValue: body.username.trim() };
-        }
-        if (body.rankPoints !== undefined) fields.rankPoints = { integerValue: String(Number(body.rankPoints)) };
-        if (body.creditScore !== undefined) fields.creditScore = { integerValue: String(Number(body.creditScore)) };
-        if (body.wins !== undefined) fields.wins = { integerValue: String(Number(body.wins)) };
-        if (body.losses !== undefined) fields.losses = { integerValue: String(Number(body.losses)) };
-        if (body.banned !== undefined) fields.banned = { booleanValue: Boolean(body.banned) };
-        if (typeof body.newPassword === "string" && body.newPassword.length >= 4) {
-          const uname = (fields.username?.stringValue || "").toLowerCase();
-          fields.passHash = { stringValue: await this.sha256(`${uname}:${body.newPassword}`) };
-        }
-
-        const patchRes = await fetch(docUrl, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fields }),
-        });
-        return Response.json({ ok: patchRes.ok }, { status: patchRes.ok ? 200 : 400, headers: cors });
+    if (url.pathname === "/api/admin/players/delete" && request.method === "POST") {
+      if (!this.verifyAdminToken(request)) {
+        return Response.json({ ok: false, error: "UNAUTHORIZED" }, { status: 401, headers: cors });
       }
+      const body = await request.json().catch(() => ({}));
+      const userId = String(body.userId || "").trim();
+      const username = String(body.username || "").trim();
+      if (!userId) return Response.json({ ok: false, error: "MISSING_USER_ID" }, { status: 400, headers: cors });
+
+      await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      const key = this.norm(username);
+      if (key) {
+        this.queue.delete(key);
+        this.kickOtherSessions(key, null, "Akun dihapus oleh admin.");
+        this.sessions.delete(key);
+        await this.persist();
+        this.broadcastQueue();
+        this.broadcastPresence();
+      }
+      return Response.json({ ok: true }, { headers: cors });
     }
 
     if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
@@ -325,6 +341,15 @@ export class RemRoomDO {
     }
 
     return Response.json({ ok: false, error: "NOT_FOUND" }, { status: 404, headers: cors });
+  }
+
+  isUserOnline(key) {
+    const map = this.sockets.get(key);
+    if (!map) return false;
+    for (const ws of map.values()) {
+      if (ws && ws.readyState === 1) return true;
+    }
+    return false;
   }
 
   kickOtherSessions(key, keepSessionId, message) {
@@ -382,8 +407,11 @@ export class RemRoomDO {
 
     ws.addEventListener("message", async (ev) => {
       let msg;
-      try { msg = JSON.parse(ev.data); } catch { return; }
-
+      try {
+        msg = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
       const meta = this.wsMeta.get(ws);
       const latest = this.sessions.get(key);
       if (!meta || meta.isReplaced || !latest || latest.sessionId !== meta.sessionId) {
@@ -393,12 +421,9 @@ export class RemRoomDO {
         } catch {}
         return;
       }
-
       latest.lastSeen = Date.now();
 
-      if (msg.type === "PING") {
-        this.sendSocket(ws, { type: "PONG", ts: Date.now() });
-      } else if (msg.type === "QUEUE_JOIN") {
+      if (msg.type === "QUEUE_JOIN") {
         this.queue.set(key, { username: latest.username, userId: latest.userId, sessionId, joinedAt: Date.now() });
         await this.maybeStartMatch();
         this.broadcastQueue();
@@ -424,11 +449,7 @@ export class RemRoomDO {
         this.broadcastRoom(room);
       } else if (msg.type === "chat") {
         const code = latest.roomCode;
-        const payload = {
-          type: "chat",
-          name: msg.name || latest.username,
-          text: String(msg.text || "").slice(0, 200),
-        };
+        const payload = { type: "chat", name: msg.name || latest.username, text: String(msg.text || "").slice(0, 200) };
         if (code && this.rooms.has(code)) {
           this.broadcastRoomToList(this.rooms.get(code).players.map((p) => p.key), payload);
         } else {
@@ -462,19 +483,23 @@ export class RemRoomDO {
       }
     });
 
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", async () => {
       const meta = this.wsMeta.get(ws);
       this.wsMeta.delete(ws);
       if (!meta) return;
-
       const map = this.sockets.get(meta.key);
       if (map && map.get(meta.sessionId) === ws) {
         map.delete(meta.sessionId);
         if (map.size === 0) this.sockets.delete(meta.key);
       }
-
-      if (!meta.isReplaced) {
+      // Keluar web => langsung dihitung offline & keluar dari antrean
+      if (!meta.isReplaced && !this.isUserOnline(meta.key)) {
         this.queue.delete(meta.key);
+        const curSession = this.sessions.get(meta.key);
+        if (curSession && !curSession.roomCode) {
+          this.sessions.delete(meta.key);
+          await this.persist();
+        }
         this.broadcastQueue();
         this.broadcastPresence();
       }
@@ -505,34 +530,27 @@ export class RemRoomDO {
   }
 
   sendSocket(ws, data) {
-    try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(data)); } catch {}
+    try {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(data));
+    } catch {}
   }
 
   broadcastAll(data) {
     const payload = JSON.stringify(data);
     for (const map of this.sockets.values()) {
       for (const ws of map.values()) {
-        try { if (ws.readyState === 1) ws.send(payload); } catch {}
+        try { if (ws && ws.readyState === 1) ws.send(payload); } catch {}
       }
     }
   }
 
   broadcastPresence() {
-    this.broadcastAll({ type: "PRESENCE", online: this.countLiveOnline() });
+    this.broadcastAll({ type: "PRESENCE", online: this.countActiveOnline() });
   }
 
   broadcastQueue() {
     const count = this.queue.size;
-    for (const [key, map] of this.sockets.entries()) {
-      const payload = JSON.stringify({
-        type: "QUEUE_UPDATE",
-        count,
-        selfQueued: this.queue.has(key),
-      });
-      for (const ws of map.values()) {
-        try { if (ws.readyState === 1) ws.send(payload); } catch {}
-      }
-    }
+    this.broadcastAll({ type: "QUEUE_UPDATE", count });
   }
 
   broadcastLobby(room) {
@@ -548,10 +566,7 @@ export class RemRoomDO {
   }
 
   broadcastRoom(room) {
-    this.broadcastRoomToList(
-      room.players.map((p) => p.key),
-      { type: "ROOM_SYNC", room }
-    );
+    this.broadcastRoomToList(room.players.map((p) => p.key), { type: "ROOM_SYNC", room });
   }
 
   broadcastRoomToList(keys, message) {
@@ -560,7 +575,7 @@ export class RemRoomDO {
       const map = this.sockets.get(k);
       if (!map) continue;
       for (const ws of map.values()) {
-        try { if (ws.readyState === 1) ws.send(payload); } catch {}
+        try { if (ws && ws.readyState === 1) ws.send(payload); } catch {}
       }
     }
   }
