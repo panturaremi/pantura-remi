@@ -58,7 +58,7 @@
   <div id="menuOverlay" class="overlay">
     <div class="box" id="authBox">
       <h1>🃏 PANTURA REMI</h1>
-      <p>panturaremi.my.id • Firebase + Cloudflare</p>
+      <p>panturaremi.my.id • Firestore + Durable Objects</p>
       <div class="tabs">
         <button class="tab-btn active" id="tabLogin" onclick="setAuthMode('LOGIN')">Login</button>
         <button class="tab-btn" id="tabReg" onclick="setAuthMode('REGISTER')">Daftar</button>
@@ -104,14 +104,14 @@
       <div class="room-code-box" id="lobbyCode">----</div>
       <p id="lobbyStatus">Menunggu pemain...</p>
       <ul class="player-list" id="lobbyPlayers"></ul>
-      <button class="btn-primary" id="startBtn" style="display:none;" onclick="socket.emit('requestStartRoom')">▶️ Mulai</button>
+      <button class="btn-primary" id="startBtn" style="display:none;" onclick="sendWS({ type: 'start' })">▶️ Mulai</button>
       <button class="btn-secondary" onclick="leaveRoom()">Keluar</button>
     </div>
   </div>
 
   <div class="header-strip">
     <span id="roomBadge">Room: -</span>
-    <span id="connBadge">WS: Offline</span>
+    <span id="connBadge">DO: Offline</span>
     <button class="btn-pass" style="padding:4px 8px; font-size:0.72rem;" onclick="leaveRoom()">Keluar</button>
   </div>
   <div class="top-bar" id="oppBar"></div>
@@ -132,28 +132,24 @@
   <div class="hand-section">
     <div class="controls">
       <button class="btn-play" onclick="playCards()">Banting</button>
-      <button class="btn-pass" onclick="socket.emit('passTurn')">Pass</button>
+      <button class="btn-pass" onclick="sendWS({ type: 'pass' })">Pass</button>
     </div>
     <div class="my-hand" id="myHand"></div>
   </div>
 
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
   <script>
-    // GANTI DENGAN CONFIG FIREBASE ANDA
     const FIREBASE_PROJECT_ID = 'pantura-remi';
     const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
-    // GANTI DENGAN URL SERVER SOCKET.IO (Cloudflare Tunnel / VPS / Docker)
-    const GAME_SERVER_URL = '';
+    const WORKER_HTTP_URL = 'https://ws.panturaremi.my.id';
+    const WORKER_WS_URL = 'wss://ws.panturaremi.my.id';
 
     const SESSION_KEY = 'pantura_session';
     let authMode = 'LOGIN';
     let profile = null;
     let selected = new Set();
     let gameState = null;
-
-    const socket = GAME_SERVER_URL
-      ? io(GAME_SERVER_URL, { transports: ['websocket', 'polling'] })
-      : { emit: () => toast('Set GAME_SERVER_URL untuk multiplayer online'), on: () => {} };
+    let ws = null;
+    let activeRoomCode = null;
 
     function toast(msg, ok = false) {
       const el = document.getElementById('toast');
@@ -188,13 +184,11 @@
     }
 
     async function fsGetAllPlayers() {
-      if (FIREBASE_PROJECT_ID === 'GANTI_PROJECT_ID') return [];
       const res = await fetch(`${FIRESTORE_BASE}/players?pageSize=100`);
       const data = await res.json();
       return (data.documents || []).map(doc => {
         const f = doc.fields || {};
         return {
-          docId: doc.name.split('/').pop(),
           userId: f.userId?.stringValue || '',
           username: f.username?.stringValue || '',
           passHash: f.passHash?.stringValue || '',
@@ -231,13 +225,6 @@
       const p = document.getElementById('authPassword').value.trim();
       if (u.length < 3 || p.length < 4) return toast('Username min 3, password min 4 karakter.');
 
-      if (FIREBASE_PROJECT_ID === 'GANTI_PROJECT_ID') {
-        profile = { userId: '100001', username: u, rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(profile));
-        afterLogin();
-        return toast('Mode lokal aktif (isi FIREBASE_PROJECT_ID untuk simpan cloud)', true);
-      }
-
       const players = await fsGetAllPlayers();
       const hash = await sha256(`${u.toLowerCase()}:${p}`);
 
@@ -245,8 +232,7 @@
         if (players.some(x => x.username.toLowerCase() === u.toLowerCase())) return toast('Username sudah dipakai.');
         const userId = String(Math.floor(100000 + Math.random() * 900000));
         const acc = { userId, username: u, passHash: hash, rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
-        const ok = await fsCreatePlayer(acc);
-        if (!ok) return toast('Gagal menyimpan ke Firestore.');
+        if (!(await fsCreatePlayer(acc))) return toast('Gagal menyimpan ke Firestore.');
         profile = acc;
       } else {
         const found = players.find(x => x.username.toLowerCase() === u.toLowerCase() && x.passHash === hash);
@@ -261,12 +247,12 @@
       document.getElementById('profileBadge').innerHTML =
         `<b>${esc(profile.username)}</b> (ID: ${esc(profile.userId)})<br>Rank: <b>${profile.rankPoints}</b> • Kredit: <b>${profile.creditScore}</b>`;
       showBox('mainMenuBox');
-      if (GAME_SERVER_URL) socket.emit('authSession', profile);
     }
 
     function logout() {
       localStorage.removeItem(SESSION_KEY);
       profile = null;
+      if (ws) ws.close();
       showBox('authBox');
     }
 
@@ -284,72 +270,104 @@
         `Nama: <b>${esc(profile.username)}</b><br>ID: ${esc(profile.userId)}<br>Rank: ${profile.rankPoints}<br>Kredit: ${profile.creditScore}<br>Menang/Kalah: ${profile.wins}/${profile.losses}`;
     }
 
-    function joinRank() {
-      if ((profile?.creditScore ?? 100) < 85) return toast('Kredit minimal 85.');
-      socket.emit('joinRankQueue');
+    function connectRoomWS(code) {
+      if (ws) ws.close();
+      activeRoomCode = code;
+      const q = new URLSearchParams({ room: code, userId: profile.userId, name: profile.username });
+      ws = new WebSocket(`${WORKER_WS_URL}/ws?${q.toString()}`);
+
+      ws.onopen = () => { document.getElementById('connBadge').textContent = 'DO: Online'; };
+      ws.onclose = () => { document.getElementById('connBadge').textContent = 'DO: Offline'; };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'chat') {
+          const b = document.getElementById('chatBox');
+          b.innerHTML += `<div><b>${esc(msg.name)}</b>: ${esc(msg.text)}</div>`;
+          b.scrollTop = b.scrollHeight;
+        } else if (msg.type === 'lobbyUpdate') {
+          showBox('lobbyBox');
+          document.getElementById('lobbyCode').textContent = msg.roomCode;
+          document.getElementById('lobbyStatus').textContent = `Pemain (${msg.players.length}/4)`;
+          document.getElementById('lobbyPlayers').innerHTML = msg.players.map(p =>
+            `<li><span>${esc(p.name)}</span><span>${p.userId === msg.hostUserId ? '👑' : 'Siap'}</span></li>`
+          ).join('');
+          document.getElementById('startBtn').style.display =
+            (msg.players.length === 4 && msg.hostUserId === profile.userId) ? 'block' : 'none';
+        } else if (msg.type === 'gameState') {
+          gameState = msg;
+          document.getElementById('menuOverlay').style.display = 'none';
+          document.getElementById('roomBadge').textContent = `Room: ${msg.roomCode}`;
+          document.getElementById('turnBanner').textContent = msg.turnUserId === profile.userId ? '🔥 Giliranmu' : `⏳ ${msg.turnName}`;
+          document.getElementById('oppBar').innerHTML = msg.playersInfo.filter(p => p.userId !== profile.userId)
+            .map(p => `<div class="opponent ${p.isTurn ? 'active-turn' : ''}">${esc(p.name)}<br><b>${p.cardCount}</b></div>`).join('');
+          const top = msg.tablePile[msg.tablePile.length - 1];
+          document.getElementById('pileArea').innerHTML = (top?.cards || []).map(c =>
+            `<div class="card ${c.suit==='♦'||c.suit==='♥'?'red':''}">${c.rank}${c.suit}</div>`
+          ).join('');
+          document.getElementById('logBox').innerHTML = (msg.logs || []).map(l => `<div>• ${esc(l)}</div>`).join('');
+          renderHand();
+        }
+      };
     }
-    function createRoom() { socket.emit('createCustomRoom'); }
+
+    function sendWS(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+    }
+
+    async function createRoom() {
+      const res = await fetch(`${WORKER_HTTP_URL}/api/room/create`, { method: 'POST' });
+      const data = await res.json();
+      connectRoomWS(data.code);
+    }
+
     function joinRoom() {
       const code = document.getElementById('roomInput').value.trim().toUpperCase();
       if (!code) return toast('Masukkan kode room.');
-      socket.emit('joinCustomRoom', code);
+      connectRoomWS(code);
     }
-    function leaveRoom() { socket.emit('surrenderAndLeave'); showBox('mainMenuBox'); }
+
+    async function joinRank() {
+      if ((profile?.creditScore ?? 100) < 85) return toast('Kredit minimal 85.');
+      const res = await fetch(`${WORKER_HTTP_URL}/api/rank/match`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: profile.userId, username: profile.username })
+      });
+      const data = await res.json();
+      if (data.matched) connectRoomWS(data.code);
+      else toast(`Antrean Rank: ${data.count}/4 pemain`, true);
+    }
+
+    function leaveRoom() {
+      if (ws) ws.close();
+      activeRoomCode = null;
+      showBox('mainMenuBox');
+    }
+
     function sendChat(e) {
       e.preventDefault();
       const inp = document.getElementById('chatInput');
       if (!inp.value.trim()) return;
-      socket.emit('roomChat', inp.value.trim());
+      sendWS({ type: 'chat', text: inp.value.trim() });
       inp.value = '';
     }
+
     function playCards() {
       if (!selected.size) return;
-      socket.emit('playCards', [...selected]);
+      sendWS({ type: 'play', cardIds: [...selected] });
       selected.clear();
-    }
-
-    if (GAME_SERVER_URL) {
-      socket.on('connect', () => {
-        document.getElementById('connBadge').textContent = 'WS: Online';
-        if (profile) socket.emit('authSession', profile);
-      });
-      socket.on('disconnect', () => { document.getElementById('connBadge').textContent = 'WS: Offline'; });
-      socket.on('errorMsg', m => toast(m));
-      socket.on('roomChat', m => {
-        const b = document.getElementById('chatBox');
-        b.innerHTML += `<div><b>${esc(m.name)}</b>: ${esc(m.text)}</div>`;
-        b.scrollTop = b.scrollHeight;
-      });
-      socket.on('lobbyUpdate', d => {
-        showBox('lobbyBox');
-        document.getElementById('lobbyCode').textContent = d.roomCode;
-        document.getElementById('lobbyStatus').textContent = `Pemain (${d.players.length}/4)`;
-        document.getElementById('lobbyPlayers').innerHTML = d.players.map(p => `<li><span>${esc(p.name)}</span><span>${p.userId === d.hostUserId ? '👑' : 'Siap'}</span></li>`).join('');
-        document.getElementById('startBtn').style.display = (d.players.length === 4 && d.hostUserId === profile.userId) ? 'block' : 'none';
-      });
-      socket.on('gameState', st => {
-        gameState = st;
-        document.getElementById('menuOverlay').style.display = 'none';
-        document.getElementById('roomBadge').textContent = `Room: ${st.roomCode}`;
-        document.getElementById('turnBanner').textContent = st.turnUserId === st.myUserId ? '🔥 Giliranmu' : `⏳ ${st.turnName}`;
-        document.getElementById('oppBar').innerHTML = st.playersInfo.filter(p => p.userId !== st.myUserId)
-          .map(p => `<div class="opponent ${p.isTurn ? 'active-turn' : ''}">${esc(p.name)}<br><b>${p.cardCount}</b></div>`).join('');
-        const top = st.tablePile[st.tablePile.length - 1];
-        document.getElementById('pileArea').innerHTML = (top?.cards || []).map(c => `<div class="card ${c.suit==='♦'||c.suit==='♥'?'red':''}">${c.rank}${c.suit}</div>`).join('');
-        document.getElementById('logBox').innerHTML = (st.logs || []).map(l => `<div>• ${esc(l)}</div>`).join('');
-        document.getElementById('myHand').innerHTML = (st.myHand || []).map(c =>
-          `<div class="card ${c.suit==='♦'||c.suit==='♥'?'red':''} ${selected.has(c.id)?'selected':''}" onclick="toggleCard('${c.id}')">${c.rank}${c.suit}</div>`
-        ).join('');
-      });
     }
 
     function toggleCard(id) {
       if (selected.has(id)) selected.delete(id); else selected.add(id);
-      if (gameState) {
-        document.getElementById('myHand').innerHTML = (gameState.myHand || []).map(c =>
-          `<div class="card ${c.suit==='♦'||c.suit==='♥'?'red':''} ${selected.has(c.id)?'selected':''}" onclick="toggleCard('${c.id}')">${c.rank}${c.suit}</div>`
-        ).join('');
-      }
+      renderHand();
+    }
+
+    function renderHand() {
+      if (!gameState) return;
+      document.getElementById('myHand').innerHTML = (gameState.myHand || []).map(c =>
+        `<div class="card ${c.suit==='♦'||c.suit==='♥'?'red':''} ${selected.has(c.id)?'selected':''}" onclick="toggleCard('${c.id}')">${c.rank}${c.suit}</div>`
+      ).join('');
     }
 
     window.addEventListener('load', () => {
