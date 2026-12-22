@@ -18,7 +18,7 @@
     .tab-btn { flex: 1; padding: 9px; border-radius: 10px; font-weight: bold; background: rgba(0,0,0,0.3); color: #b9dec9; border: none; cursor: pointer; }
     .tab-btn.active { background: #ffb300; color: #1b1b1b; }
 
-    input { width: 100%; padding: 10px; border-radius: 10px; border: none; font-size: 0.92rem; margin-bottom: 10px; text-align: center; font-weight: bold; user-select: text; }
+    input { width: 100%; padding: 10px; border-radius: 10px; border: none; font-size: 0.92rem; margin-bottom: 10px; text-align: center; font-weight: bold; user-select: text; color: #111827; background: #fff; }
     button { padding: 9px 13px; border: none; border-radius: 10px; font-weight: bold; font-size: 0.88rem; cursor: pointer; transition: transform 0.1s; }
     button:active { transform: scale(0.96); }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -34,6 +34,7 @@
 
     .profile-badge { background: rgba(0,0,0,0.35); border: 1px solid #ffd54f; border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; font-size: 0.84rem; color: #ffd54f; line-height: 1.45; }
     .online-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px solid #4ade80; color: #bbf7d0; font-size: 0.8rem; font-weight: 700; margin-bottom: 10px; }
+    .conn-note { font-size: 0.76rem; color: #a5d6a7; margin-top: 4px; min-height: 1.1em; }
     .room-code-box { background: #0b2918; border: 2px dashed #ffb300; border-radius: 10px; padding: 8px; font-size: 1.35rem; font-weight: bold; letter-spacing: 3px; color: #ffd54f; margin: 8px 0; }
     .player-list { list-style: none; margin: 10px 0; text-align: left; }
     .player-list li { background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.86rem; }
@@ -131,6 +132,7 @@
         <input type="password" id="authPassword" placeholder="Password (min. 4 karakter)" maxlength="24" autocomplete="current-password" />
         <button type="submit" class="btn-primary" id="authSubmitBtn">Login Masuk</button>
       </form>
+      <div class="conn-note" id="wsStatusNote">Menghubungkan ke server...</div>
     </div>
 
     <div class="box" id="mainMenuBox" style="display:none;">
@@ -266,9 +268,11 @@
     const wsUrl = `${location.protocol === "https:" ? "wss://" : "ws://"}${location.host}/ws?sid=${encodeURIComponent(sid)}`;
     const listeners = new Map();
     let ws = null;
+    let reconnectTimer = null;
     const queuedEmits = [];
     let savedCred = null;
     let authRetryTimer = null;
+    let autoLoginSent = false;
 
     const socket = {
       on(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
@@ -279,10 +283,22 @@
       },
     };
 
+    function setWsNote(text, isWarn = false) {
+      const el = document.getElementById("wsStatusNote");
+      if (!el) return;
+      el.textContent = text;
+      el.style.color = isWarn ? "#fca5a5" : "#a5d6a7";
+    }
+
     function bindWS() {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+      clearTimeout(reconnectTimer);
+      setWsNote("Menghubungkan ke server...");
       ws = new WebSocket(wsUrl);
       ws.onopen = () => {
-        if (savedCred?.username && savedCred?.password && !myProfile) {
+        setWsNote("Terhubung ke server.");
+        if (savedCred?.username && savedCred?.password && !myProfile && !autoLoginSent) {
+          autoLoginSent = true;
           ws.send(JSON.stringify({ event: "loginAccount", data: { username: savedCred.username, password: savedCred.password } }));
         }
         while (queuedEmits.length) ws.send(queuedEmits.shift());
@@ -292,7 +308,13 @@
         let msg; try { msg = JSON.parse(e.data); } catch { return; }
         (listeners.get(msg.event) || []).forEach((fn) => fn(msg.data));
       };
-      ws.onclose = () => { renderOnlineCount(0); setTimeout(bindWS, 1500); };
+      ws.onclose = () => {
+        renderOnlineCount(0);
+        clearTimeout(authRetryTimer);
+        document.getElementById("authSubmitBtn").disabled = false;
+        setWsNote("Koneksi terputus, mencoba ulang...", true);
+        reconnectTimer = setTimeout(bindWS, 1500);
+      };
     }
 
     async function refreshPresenceHttp() {
@@ -367,7 +389,7 @@
       t.style.background = isSuccess ? "#2e7d32" : "#c62828";
       t.textContent = msg; t.style.display = "block";
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => { t.style.display = "none"; }, 3000);
+      showToast._t = setTimeout(() => { t.style.display = "none"; }, 3200);
     }
 
     function escapeHtml(str) { return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
@@ -388,21 +410,25 @@
       localStorage.setItem("rem_auth_cred", JSON.stringify(savedCred));
       const btn = document.getElementById("authSubmitBtn");
       btn.disabled = true;
+      setWsNote(ws && ws.readyState === WebSocket.OPEN ? "Memproses autentikasi..." : "Menyambungkan WS lalu mengirim...");
       socket.emit(authMode === "REGISTER" ? "registerAccount" : "loginAccount", { username, password });
+      bindWS();
       clearTimeout(authRetryTimer);
       authRetryTimer = setTimeout(() => {
         if (!myProfile) {
           btn.disabled = false;
+          setWsNote("Timeout respon server.", true);
           showToast("Koneksi lambat / gagal respon server. Coba lagi.");
         }
-      }, 4500);
+      }, 12000);
     }
 
     function logoutAccount() {
       localStorage.removeItem("rem_auth_cred");
-      savedCred = null; myProfile = null; activeRoomCode = null; currentState = null;
+      savedCred = null; myProfile = null; activeRoomCode = null; currentState = null; autoLoginSent = false;
       document.getElementById("authPassword").value = "";
       document.getElementById("authSubmitBtn").disabled = false;
+      switchAuthTab("LOGIN");
       showMenuSection("authBox");
     }
 
@@ -534,9 +560,10 @@
       myProfile = profile; activeRoomCode = rCode; updateProfileBadge();
       document.getElementById("authSubmitBtn").disabled = false;
       document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${profile.name} (${profile.userId})`;
+      setWsNote("");
       if (!rCode) showMenuSection("mainMenuBox");
     });
-    socket.on("authError", m => { clearTimeout(authRetryTimer); document.getElementById("authSubmitBtn").disabled = false; showToast(m); });
+    socket.on("authError", m => { clearTimeout(authRetryTimer); autoLoginSent = false; document.getElementById("authSubmitBtn").disabled = false; setWsNote(m, true); showToast(m); });
     socket.on("forceLogout", () => { if (localStorage.getItem("rem_auth_cred")) location.reload(); });
     socket.on("roomCreated", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
     socket.on("roomJoined", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
