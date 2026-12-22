@@ -24,7 +24,8 @@
     .btn-secondary { background: rgba(255,255,255,0.15); color: #fff; width: 100%; margin-top: 6px; }
     .btn-play { background: #2ecc71; color: #0a2917; }
     .btn-pass { background: #e74c3c; color: #fff; }
-    .profile-badge { background: rgba(0,0,0,0.35); border: 1px solid #ffd54f; border-radius: 10px; padding: 9px 12px; margin-bottom: 12px; font-size: 0.84rem; color: #ffd54f; line-height: 1.45; }
+    .profile-badge { background: rgba(0,0,0,0.35); border: 1px solid #ffd54f; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; font-size: 0.84rem; color: #ffd54f; line-height: 1.45; }
+    .online-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px solid #4ade80; color: #bbf7d0; font-size: 0.8rem; font-weight: 700; margin-bottom: 10px; }
     .room-code-box { background: #0b2918; border: 2px dashed #ffb300; border-radius: 10px; padding: 8px; font-size: 1.35rem; font-weight: bold; letter-spacing: 3px; color: #ffd54f; margin: 8px 0; }
     .player-list { list-style: none; margin: 10px 0; text-align: left; }
     .player-list li { background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.85rem; }
@@ -49,11 +50,28 @@
     .controls { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; justify-content: center; }
     .my-hand { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
     .my-hand .card.selected { transform: translateY(-10px); outline: 2px solid #ffb300; }
-    #toast { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.82rem; font-weight: bold; z-index: 100; display: none; }
+    #toast { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.82rem; font-weight: bold; z-index: 120; display: none; }
+
+    .mm-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none; align-items: center; justify-content: center; z-index: 90; padding: 14px; }
+    .mm-backdrop.open { display: flex; }
+    .mm-card { width: 100%; max-width: 360px; background: #123f28; border: 2px solid #ffd54f; border-radius: 16px; padding: 18px; text-align: center; box-shadow: 0 18px 48px rgba(0,0,0,0.6); }
+    .mm-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 14px; }
+    .mm-slot { padding: 10px 8px; border-radius: 10px; background: rgba(0,0,0,0.3); font-size: 0.8rem; font-weight: 700; color: #b9dec9; }
+    .mm-slot.filled { background: #1b6b43; color: #d1fae5; border: 1px solid #4ade80; }
+    .mm-cancel { width: 100%; padding: 10px; border-radius: 10px; background: #d32f2f; color: #fff; font-weight: 800; cursor: pointer; }
   </style>
 </head>
 <body>
   <div id="toast"></div>
+
+  <div id="matchmakingModal" class="mm-backdrop" aria-hidden="true">
+    <div class="mm-card">
+      <h2>🏆 Mencari Lawan Rank</h2>
+      <p id="mmStatus">0/4 pemain ditemukan</p>
+      <div id="mmSlots" class="mm-slots"></div>
+      <button id="mmCancelBtn" class="mm-cancel" type="button" onclick="cancelRankQueue()">Batal</button>
+    </div>
+  </div>
 
   <div id="menuOverlay" class="overlay">
     <div class="box" id="authBox">
@@ -71,6 +89,7 @@
     <div class="box" id="mainMenuBox" style="display:none;">
       <h1>🃏 MAIN MENU</h1>
       <div class="profile-badge" id="profileBadge">-</div>
+      <div class="online-pill" id="onlinePlayersBadge">🟢 Players Online: 0</div>
       <button class="btn-rank" onclick="joinRank()">🏆 MODE RANK (Min. Kredit 85)</button>
       <button class="btn-custom" onclick="createRoom()">🏠 Buat Custom Room</button>
       <div style="display:flex; gap:6px; margin-bottom:8px;">
@@ -140,16 +159,30 @@
   <script>
     const FIREBASE_PROJECT_ID = 'pantura-remi';
     const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
-    const WORKER_HTTP_URL = 'https://ws.panturaremi.my.id';
-    const WORKER_WS_URL = 'wss://ws.panturaremi.my.id';
+    const WORKER_HTTP_URL = location.origin;
+    const WORKER_WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
 
     const SESSION_KEY = 'pantura_session';
+    const SID_KEY = 'pantura_sid';
+
     let authMode = 'LOGIN';
     let profile = null;
+    let sessionId = null;
     let selected = new Set();
     let gameState = null;
     let ws = null;
     let activeRoomCode = null;
+    let kickedByOtherDevice = false;
+    let inRankQueue = false;
+
+    function getOrCreateSessionId() {
+      let sid = sessionStorage.getItem(SID_KEY);
+      if (!sid) {
+        sid = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem(SID_KEY, sid);
+      }
+      return sid;
+    }
 
     function toast(msg, ok = false) {
       const el = document.getElementById('toast');
@@ -157,7 +190,7 @@
       el.textContent = msg;
       el.style.display = 'block';
       clearTimeout(toast._t);
-      toast._t = setTimeout(() => { el.style.display = 'none'; }, 3000);
+      toast._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
     }
 
     function esc(s) {
@@ -169,6 +202,24 @@
       ['authBox','mainMenuBox','leaderboardBox','statsBox','lobbyBox'].forEach(k => {
         document.getElementById(k).style.display = k === id ? 'block' : 'none';
       });
+    }
+
+    function renderOnlinePlayers(count) {
+      const el = document.getElementById('onlinePlayersBadge');
+      if (el) el.textContent = `🟢 Players Online: ${Number(count || 0)}`;
+    }
+
+    function renderMatchModal(players = [], open = false) {
+      const modal = document.getElementById('matchmakingModal');
+      const slots = document.getElementById('mmSlots');
+      const status = document.getElementById('mmStatus');
+      modal.classList.toggle('open', open);
+      modal.setAttribute('aria-hidden', open ? 'false' : 'true');
+      status.textContent = `${players.length}/4 pemain ditemukan`;
+      slots.innerHTML = Array.from({ length: 4 }, (_, i) => {
+        const name = players[i];
+        return `<div class="mm-slot ${name ? 'filled' : ''}">${name ? `Slot ${i + 1}: ${esc(name)}` : `Slot ${i + 1}: Menunggu...`}</div>`;
+      }).join('');
     }
 
     function setAuthMode(mode) {
@@ -239,21 +290,78 @@
         if (!found) return toast('Username atau password salah.');
         profile = found;
       }
+
+      sessionStorage.removeItem(SID_KEY);
+      sessionId = getOrCreateSessionId();
       localStorage.setItem(SESSION_KEY, JSON.stringify(profile));
-      afterLogin();
+      await afterLogin();
     }
 
-    function afterLogin() {
+    async function registerSessionOnServer() {
+      if (!profile) return null;
+      sessionId = getOrCreateSessionId();
+      try {
+        const res = await fetch(`${WORKER_HTTP_URL}/api/session/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: profile.username, userId: profile.userId, sessionId })
+        });
+        return await res.json();
+      } catch {
+        return null;
+      }
+    }
+
+    async function refreshPresence() {
+      try {
+        const res = await fetch(`${WORKER_HTTP_URL}/api/presence`);
+        const data = await res.json();
+        renderOnlinePlayers(data.online ?? 0);
+      } catch {}
+    }
+
+    async function afterLogin() {
+      if (!profile) return;
+      kickedByOtherDevice = false;
       document.getElementById('profileBadge').innerHTML =
         `<b>${esc(profile.username)}</b> (ID: ${esc(profile.userId)})<br>Rank: <b>${profile.rankPoints}</b> • Kredit: <b>${profile.creditScore}</b>`;
       showBox('mainMenuBox');
+
+      const loginInfo = await registerSessionOnServer();
+      await refreshPresence();
+      connectSessionWS(loginInfo?.activeRoomCode || null);
     }
 
-    function logout() {
+    function forceLogout(reason) {
+      kickedByOtherDevice = true;
+      inRankQueue = false;
+      renderMatchModal([], false);
       localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SID_KEY);
       profile = null;
-      if (ws) ws.close();
+      sessionId = null;
+      activeRoomCode = null;
+      gameState = null;
+      if (ws) {
+        try { ws.close(4001, 'SESSION_REPLACED'); } catch {}
+        ws = null;
+      }
+      document.getElementById('connBadge').textContent = 'DO: Offline';
+      toast(reason || 'Akun dipakai di perangkat lain.', false);
       showBox('authBox');
+    }
+
+    async function logout() {
+      const user = profile?.username;
+      const sid = sessionId || sessionStorage.getItem(SID_KEY);
+      if (user) {
+        fetch(`${WORKER_HTTP_URL}/api/session/logout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: user, sessionId: sid })
+        }).catch(() => {});
+      }
+      forceLogout('Anda telah logout.');
     }
 
     async function openLeaderboard() {
@@ -270,16 +378,76 @@
         `Nama: <b>${esc(profile.username)}</b><br>ID: ${esc(profile.userId)}<br>Rank: ${profile.rankPoints}<br>Kredit: ${profile.creditScore}<br>Menang/Kalah: ${profile.wins}/${profile.losses}`;
     }
 
-    function connectRoomWS(code) {
-      if (ws) ws.close();
-      activeRoomCode = code;
-      const q = new URLSearchParams({ room: code, userId: profile.userId, name: profile.username });
+    function connectSessionWS(resumeCode = null) {
+      if (!profile) return;
+      const sid = sessionId || getOrCreateSessionId();
+      if (ws) {
+        try { ws.close(1000, 'RECONNECT'); } catch {}
+      }
+      const q = new URLSearchParams({
+        user: profile.username,
+        userId: profile.userId,
+        sid,
+        room: resumeCode || activeRoomCode || ''
+      });
       ws = new WebSocket(`${WORKER_WS_URL}/ws?${q.toString()}`);
 
-      ws.onopen = () => { document.getElementById('connBadge').textContent = 'DO: Online'; };
-      ws.onclose = () => { document.getElementById('connBadge').textContent = 'DO: Offline'; };
+      ws.onopen = () => {
+        document.getElementById('connBadge').textContent = 'DO: Online';
+        if (resumeCode) {
+          activeRoomCode = resumeCode;
+          document.getElementById('roomBadge').textContent = `Room: ${resumeCode}`;
+          sendWS({ type: 'ROOM_JOIN', roomCode: resumeCode });
+        }
+      };
+
+      ws.onclose = (ev) => {
+        document.getElementById('connBadge').textContent = 'DO: Offline';
+        if (ev.code === 4001 && !kickedByOtherDevice && profile) {
+          forceLogout('Sesi digantikan oleh login perangkat lain.');
+        }
+      };
+
       ws.onmessage = (ev) => {
-        const msg = JSON.parse(ev.data);
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+
+        if (msg.type === 'SESSION_REPLACED') {
+          forceLogout(msg.message || 'Akun login di perangkat lain. Perangkat ini otomatis logout.');
+          return;
+        }
+        if (msg.type === 'PRESENCE') {
+          renderOnlinePlayers(msg.online ?? 0);
+          return;
+        }
+        if (msg.type === 'QUEUE_UPDATE') {
+          const players = msg.players || [];
+          const show = inRankQueue || players.includes(profile.username);
+          renderMatchModal(players, show);
+          return;
+        }
+        if (msg.type === 'RESUME_MATCH' || msg.type === 'ROOM_SYNC') {
+          inRankQueue = false;
+          renderMatchModal([], false);
+          const room = msg.room || {};
+          if (room.code) {
+            activeRoomCode = room.code;
+            document.getElementById('roomBadge').textContent = `Room: ${room.code}`;
+            document.getElementById('menuOverlay').style.display = 'none';
+            document.getElementById('turnBanner').textContent = `🔥 Match Aktif (${room.code}) — Giliran: ${room.state?.turn || '-'}`;
+            const b = document.getElementById('logBox');
+            b.innerHTML += `<div>• Resume match ${esc(room.code)} (${(room.players || []).length} pemain)</div>`;
+          }
+          return;
+        }
+        if (msg.type === 'MATCH_FINISHED') {
+          activeRoomCode = null;
+          gameState = null;
+          document.getElementById('roomBadge').textContent = 'Room: -';
+          toast('Pertandingan selesai.', true);
+          showBox('mainMenuBox');
+          return;
+        }
         if (msg.type === 'chat') {
           const b = document.getElementById('chatBox');
           b.innerHTML += `<div><b>${esc(msg.name)}</b>: ${esc(msg.text)}</div>`;
@@ -294,7 +462,10 @@
           document.getElementById('startBtn').style.display =
             (msg.players.length === 4 && msg.hostUserId === profile.userId) ? 'block' : 'none';
         } else if (msg.type === 'gameState') {
+          inRankQueue = false;
+          renderMatchModal([], false);
           gameState = msg;
+          activeRoomCode = msg.roomCode;
           document.getElementById('menuOverlay').style.display = 'none';
           document.getElementById('roomBadge').textContent = `Room: ${msg.roomCode}`;
           document.getElementById('turnBanner').textContent = msg.turnUserId === profile.userId ? '🔥 Giliranmu' : `⏳ ${msg.turnName}`;
@@ -311,36 +482,56 @@
     }
 
     function sendWS(payload) {
-      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      } else {
+        toast('Koneksi DO belum siap, menyambung ulang...');
+        connectSessionWS(activeRoomCode);
+      }
     }
 
-    async function createRoom() {
-      const res = await fetch(`${WORKER_HTTP_URL}/api/room/create`, { method: 'POST' });
-      const data = await res.json();
-      connectRoomWS(data.code);
+    function createRoom() {
+      if (!profile) return;
+      const code = 'RM' + Math.random().toString(36).slice(2, 6).toUpperCase();
+      activeRoomCode = code;
+      document.getElementById('lobbyCode').textContent = code;
+      document.getElementById('lobbyStatus').textContent = 'Pemain (1/4)';
+      document.getElementById('lobbyPlayers').innerHTML = `<li><span>${esc(profile.username)}</span><span>👑</span></li>`;
+      showBox('lobbyBox');
+      sendWS({ type: 'ROOM_CREATE', roomCode: code });
     }
 
     function joinRoom() {
+      if (!profile) return;
       const code = document.getElementById('roomInput').value.trim().toUpperCase();
       if (!code) return toast('Masukkan kode room.');
-      connectRoomWS(code);
+      activeRoomCode = code;
+      document.getElementById('lobbyCode').textContent = code;
+      showBox('lobbyBox');
+      sendWS({ type: 'ROOM_JOIN', roomCode: code });
     }
 
-    async function joinRank() {
-      if ((profile?.creditScore ?? 100) < 85) return toast('Kredit minimal 85.');
-      const res = await fetch(`${WORKER_HTTP_URL}/api/rank/match`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: profile.userId, username: profile.username })
-      });
-      const data = await res.json();
-      if (data.matched) connectRoomWS(data.code);
-      else toast(`Antrean Rank: ${data.count}/4 pemain`, true);
+    function joinRank() {
+      if (!profile) return;
+      if ((profile.creditScore ?? 100) < 85) return toast('Kredit minimal 85.');
+      inRankQueue = true;
+      renderMatchModal([profile.username], true);
+      sendWS({ type: 'QUEUE_JOIN' });
+    }
+
+    function cancelRankQueue() {
+      inRankQueue = false;
+      renderMatchModal([], false);
+      sendWS({ type: 'QUEUE_CANCEL' });
     }
 
     function leaveRoom() {
-      if (ws) ws.close();
+      if (activeRoomCode) {
+        sendWS({ type: 'MATCH_FINISH', roomCode: activeRoomCode });
+      }
       activeRoomCode = null;
+      gameState = null;
+      document.getElementById('roomBadge').textContent = 'Room: -';
       showBox('mainMenuBox');
     }
 
@@ -348,13 +539,13 @@
       e.preventDefault();
       const inp = document.getElementById('chatInput');
       if (!inp.value.trim()) return;
-      sendWS({ type: 'chat', text: inp.value.trim() });
+      sendWS({ type: 'chat', name: profile?.username || 'Player', text: inp.value.trim() });
       inp.value = '';
     }
 
     function playCards() {
       if (!selected.size) return;
-      sendWS({ type: 'play', cardIds: [...selected] });
+      sendWS({ type: 'GAME_ACTION', payload: { action: 'play', cardIds: [...selected] } });
       selected.clear();
     }
 
@@ -370,10 +561,17 @@
       ).join('');
     }
 
-    window.addEventListener('load', () => {
+    window.addEventListener('load', async () => {
       const saved = localStorage.getItem(SESSION_KEY);
       if (saved) {
-        try { profile = JSON.parse(saved); afterLogin(); } catch {}
+        try {
+          profile = JSON.parse(saved);
+          await afterLogin();
+        } catch {
+          showBox('authBox');
+        }
+      } else {
+        refreshPresence();
       }
     });
   </script>
