@@ -2,7 +2,7 @@ const FIREBASE_PROJECT_ID = "pantura-remi";
 const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.22-singlefile-fix-v2";
+const BUILD_VER = "2026.12.22-singlefile-fix-v3";
 
 const YUKI_HTML = `<!DOCTYPE html>
 <html lang="id">
@@ -410,6 +410,7 @@ const GAME_HTML = `<!DOCTYPE html>
     let ws = null;
     const queuedEmits = [];
     let savedCred = null;
+    let authRetryTimer = null;
 
     const socket = {
       on(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
@@ -530,7 +531,13 @@ const GAME_HTML = `<!DOCTYPE html>
       const btn = document.getElementById("authSubmitBtn");
       btn.disabled = true;
       socket.emit(authMode === "REGISTER" ? "registerAccount" : "loginAccount", { username, password });
-      setTimeout(() => { if (!myProfile) btn.disabled = false; }, 2500);
+      clearTimeout(authRetryTimer);
+      authRetryTimer = setTimeout(() => {
+        if (!myProfile) {
+          btn.disabled = false;
+          showToast("Koneksi lambat / gagal respon server. Coba lagi.");
+        }
+      }, 4500);
     }
 
     function logoutAccount() {
@@ -665,12 +672,13 @@ const GAME_HTML = `<!DOCTYPE html>
     socket.on("rankQueueUpdate", ({ count }) => renderRankSlots(count));
     socket.on("sfxEvent", ({ type, by }) => playSfx(type, by));
     socket.on("authSuccess", ({ profile, activeRoomCode: rCode }) => {
+      clearTimeout(authRetryTimer);
       myProfile = profile; activeRoomCode = rCode; updateProfileBadge();
       document.getElementById("authSubmitBtn").disabled = false;
       document.getElementById("myActiveAccountBar").textContent = \`Akun Aktif: \${profile.name} (\${profile.userId})\`;
       if (!rCode) showMenuSection("mainMenuBox");
     });
-    socket.on("authError", m => { document.getElementById("authSubmitBtn").disabled = false; showToast(m); });
+    socket.on("authError", m => { clearTimeout(authRetryTimer); document.getElementById("authSubmitBtn").disabled = false; showToast(m); });
     socket.on("forceLogout", () => { if (localStorage.getItem("rem_auth_cred")) location.reload(); });
     socket.on("roomCreated", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
     socket.on("roomJoined", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
