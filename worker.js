@@ -26,7 +26,7 @@ const YUKI_HTML = `<!DOCTYPE html>
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     th, td { padding: 8px; border-bottom: 1px solid #334155; text-align: left; }
     td input { margin: 0; padding: 6px; font-size: 0.82rem; }
-    #msg { position: fixed; top: 14px; right: 14px; padding: 10px 14px; border-radius: 10px; background: #22c55e; color: #052e16; font-weight: 700; display: none; }
+    #msg { position: fixed; top: 14px; right: 14px; padding: 10px 14px; border-radius: 10px; background: #22c55e; color: #052e16; font-weight: 700; display: none; z-index: 50; }
   </style>
 </head>
 <body>
@@ -38,10 +38,9 @@ const YUKI_HTML = `<!DOCTYPE html>
     </div>
 
     <div class="card" id="loginCard" style="max-width:400px;margin:28px auto;">
-      <h2 style="margin:0 0 8px;">Login Admin</h2>
-      <p>Default awal: <b>admin</b> / <b>admin</b></p>
-      <input id="u" placeholder="Username" value="admin" />
-      <input id="p" type="password" placeholder="Password" />
+      <h2 style="margin:0 0 12px;">Login Admin</h2>
+      <input id="u" placeholder="Username" autocomplete="username" />
+      <input id="p" type="password" placeholder="Password" autocomplete="current-password" />
       <button class="btn-primary" style="width:100%" onclick="login()">Masuk</button>
     </div>
 
@@ -49,7 +48,7 @@ const YUKI_HTML = `<!DOCTYPE html>
       <div class="card">
         <h2 style="margin:0 0 10px;">Ganti Username & Password Admin</h2>
         <div class="row">
-          <input id="nu" placeholder="Username baru" />
+          <input id="nu" placeholder="Username baru (min 3)" />
           <input id="np" type="password" placeholder="Password baru (min 4)" />
           <button class="btn-ok" onclick="updateCreds()">Simpan Kredensial</button>
         </div>
@@ -76,13 +75,13 @@ const YUKI_HTML = `<!DOCTYPE html>
       el.style.background = err ? "#ef4444" : "#22c55e";
       el.style.color = err ? "#fff" : "#052e16";
       el.textContent = t; el.style.display = "block";
-      setTimeout(() => el.style.display = "none", 2600);
+      setTimeout(() => el.style.display = "none", 3000);
     };
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     async function login() {
       const r = await fetch("/api/admin/login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ username: u.value.trim(), password: p.value }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) return notify("Login gagal", true);
+      if (!r.ok || !d.ok) return notify(d.error || "Login gagal", true);
       token = d.token; sessionStorage.setItem("yuki_token", token);
       nu.value = d.adminUsername || u.value.trim();
       loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block";
@@ -90,9 +89,15 @@ const YUKI_HTML = `<!DOCTYPE html>
     }
     function logout() { token = ""; sessionStorage.removeItem("yuki_token"); dash.style.display = "none"; logoutBtn.style.display = "none"; loginCard.style.display = "block"; }
     async function updateCreds() {
-      const r = await fetch("/api/admin/credentials", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ username: nu.value.trim(), password: np.value }) });
-      if (!r.ok) return notify("Gagal update kredensial", true);
-      np.value = ""; notify("Kredensial admin diperbarui");
+      const r = await fetch("/api/admin/credentials", {
+        method:"POST",
+        headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
+        body: JSON.stringify({ username: nu.value.trim(), password: np.value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal update kredensial", true);
+      np.value = "";
+      notify(d.firestoreSynced === false ? "Tersimpan di DO (cek rules Firestore)" : "Kredensial admin diperbarui");
     }
     async function loadPlayers() {
       const r = await fetch("/api/admin/players", { headers:{ Authorization:"Bearer "+token } });
@@ -185,7 +190,6 @@ export class RemRoomDO {
     this.wsMeta = new Map();
     this.queue = new Map();
     this.rooms = new Map();
-    this.adminTokens = new Map();
     this.adminCreds = null;
     this.loaded = false;
   }
@@ -232,7 +236,8 @@ export class RemRoomDO {
 
   async saveAdminToFirestore(creds) {
     try {
-      await fetch(`${FIRESTORE_BASE}/admin_config/yuki`, {
+      const q = "updateMask.fieldPaths=username&updateMask.fieldPaths=passHash&updateMask.fieldPaths=updatedAt";
+      const res = await fetch(`${FIRESTORE_BASE}/admin_config/yuki?${q}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -243,7 +248,10 @@ export class RemRoomDO {
           },
         }),
       });
-    } catch {}
+      return res.ok;
+    } catch {
+      return false;
+    }
   }
 
   async persist() {
@@ -310,10 +318,16 @@ export class RemRoomDO {
     return n;
   }
 
-  verifyAdminToken(request) {
+  async verifyAdminToken(request) {
     const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
-    const exp = this.adminTokens.get(token);
-    if (!exp || exp < Date.now()) { this.adminTokens.delete(token); return false; }
+    if (!token) return false;
+    const tokens = (await this.state.storage.get("adminTokens")) || {};
+    const exp = tokens[token];
+    if (!exp || exp < Date.now()) {
+      delete tokens[token];
+      await this.state.storage.put("adminTokens", tokens);
+      return false;
+    }
     return true;
   }
 
@@ -336,32 +350,39 @@ export class RemRoomDO {
       const hash = await this.sha256(`${u.toLowerCase()}:${password}`);
       const ok = u.toLowerCase() === this.adminCreds.username.toLowerCase() &&
         (hash === this.adminCreds.passHash || (u === "admin" && password === "admin" && this.adminCreds.username === "admin"));
-      if (!ok) return Response.json({ ok: false }, { status: 401, headers: cors });
+      if (!ok) return Response.json({ ok: false, error: "Username atau password salah" }, { status: 401, headers: cors });
+
       const token = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      this.adminTokens.set(token, Date.now() + 43200000);
+      const tokens = (await this.state.storage.get("adminTokens")) || {};
+      tokens[token] = Date.now() + 43200000;
+      await this.state.storage.put("adminTokens", tokens);
       return Response.json({ ok: true, token, adminUsername: this.adminCreds.username }, { headers: cors });
     }
 
     if (url.pathname === "/api/admin/credentials" && request.method === "POST") {
-      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      if (!(await this.verifyAdminToken(request))) {
+        return Response.json({ ok: false, error: "Sesi admin berakhir, login ulang" }, { status: 401, headers: cors });
+      }
       const { username = "", password = "" } = await request.json().catch(() => ({}));
       const u = String(username).trim();
-      if (u.length < 3 || String(password).length < 4) return Response.json({ ok: false }, { status: 400, headers: cors });
+      if (u.length < 3 || String(password).length < 4) {
+        return Response.json({ ok: false, error: "Username min 3 & password min 4" }, { status: 400, headers: cors });
+      }
       const creds = { username: u, passHash: await this.sha256(`${u.toLowerCase()}:${password}`) };
       this.adminCreds = creds;
       await this.state.storage.put("adminCreds", creds);
-      await this.saveAdminToFirestore(creds);
-      return Response.json({ ok: true, adminUsername: u }, { headers: cors });
+      const firestoreSynced = await this.saveAdminToFirestore(creds);
+      return Response.json({ ok: true, adminUsername: u, firestoreSynced }, { headers: cors });
     }
 
     if (url.pathname === "/api/admin/players" && request.method === "GET") {
-      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
       const players = (await this.fsGetPlayers()).map((p) => ({ ...p, online: this.isUserOnline(this.norm(p.username)) }));
       return Response.json({ ok: true, players }, { headers: cors });
     }
 
     if (url.pathname === "/api/admin/players/update" && request.method === "POST") {
-      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
       const b = await request.json().catch(() => ({}));
       const fields = {
         username: { stringValue: String(b.username || "") },
@@ -380,7 +401,7 @@ export class RemRoomDO {
     }
 
     if (url.pathname === "/api/admin/players/delete" && request.method === "POST") {
-      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
       const { userId = "", username = "" } = await request.json().catch(() => ({}));
       await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}`, { method: "DELETE" });
       const k = this.norm(username);
