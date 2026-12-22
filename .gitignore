@@ -1,5 +1,6 @@
+.firebase/
+.wrangler/
+.dev.vars
 node_modules/
 users.json
-.env
-.firebase/
 *.log
