@@ -2,7 +2,7 @@ const FIREBASE_PROJECT_ID = "pantura-remi";
 const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.22-split-v1";
+const BUILD_VER = "2026.12.22-delete-fix-v4";
 
 const YUKI_HTML = `<!DOCTYPE html>
 <html lang="id">
@@ -19,6 +19,7 @@ const YUKI_HTML = `<!DOCTYPE html>
     p { margin: 0 0 12px; color: #94a3b8; font-size: 0.9rem; }
     input { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-bottom: 10px; }
     button { padding: 9px 14px; border: 0; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: #38bdf8; color: #0f172a; }
     .btn-ok { background: #22c55e; color: #052e16; }
     .btn-del { background: #ef4444; color: #fff; }
@@ -73,7 +74,7 @@ const YUKI_HTML = `<!DOCTYPE html>
       el.style.background = err ? "#ef4444" : "#22c55e";
       el.style.color = err ? "#fff" : "#052e16";
       el.textContent = t; el.style.display = "block";
-      setTimeout(() => el.style.display = "none", 3000);
+      setTimeout(() => el.style.display = "none", 3200);
     };
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     async function login() {
@@ -98,27 +99,28 @@ const YUKI_HTML = `<!DOCTYPE html>
       if (r.status === 401) return logout();
       const d = await r.json().catch(() => ({ players: [] }));
       tbody.innerHTML = (d.players || []).map(x => \`
-        <tr data-id="\${esc(x.userId)}">
+        <tr data-id="\${esc(x.userId)}" data-doc="\${esc(x.docId || x.userId)}" data-user="\${esc(x.username)}">
           <td>\${esc(x.userId)}</td>
           <td><input class="user" value="\${esc(x.username)}" /></td>
           <td>\${x.online ? "Online" : "Offline"}</td>
           <td><input class="rank" type="number" value="\${x.rankPoints}" style="width:74px" /></td>
           <td><input class="cred" type="number" value="\${x.creditScore}" style="width:74px" /></td>
           <td><input class="win" type="number" value="\${x.wins}" style="width:60px" /></td>
-          <td><input class="loss" type="number" value="\${x.loss}" style="width:60px" /></td>
+          <td><input class="loss" type="number" value="\${x.losses}" style="width:60px" /></td>
           <td><input class="pass" type="password" placeholder="Opsional" style="width:100px" /></td>
           <td style="white-space:nowrap">
             <button class="btn-ok" onclick="saveP('\${esc(x.userId)}')">Simpan</button>
-            <button class="btn-del" onclick="delP('\${esc(x.userId)}','\${esc(x.username)}')">Hapus</button>
+            <button class="btn-del" onclick="delP(this,'\${esc(x.userId)}','\${esc(x.username)}')">Hapus</button>
           </td>
         </tr>\`).join("") || '<tr><td colspan="9">Kosong</td></tr>';
     }
     async function saveP(userId) {
       const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
+      const docId = tr?.dataset.doc || userId;
       const r = await fetch("/api/admin/players/update", {
         method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
         body: JSON.stringify({
-          userId,
+          userId, docId,
           username: tr.querySelector(".user").value.trim(),
           rankPoints: Number(tr.querySelector(".rank").value || 0),
           creditScore: Number(tr.querySelector(".cred").value || 100),
@@ -130,10 +132,20 @@ const YUKI_HTML = `<!DOCTYPE html>
       if (!r.ok) return notify("Gagal simpan akun", true);
       tr.querySelector(".pass").value = ""; notify("Akun tersimpan");
     }
-    async function delP(userId, username) {
-      const r = await fetch("/api/admin/players/delete", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username }) });
-      if (!r.ok) return notify("Gagal hapus akun", true);
-      notify("Akun dihapus"); loadPlayers();
+    async function delP(btn, userId, username) {
+      const tr = btn.closest("tr");
+      const docId = tr?.dataset.doc || userId;
+      if (btn) btn.disabled = true;
+      const r = await fetch("/api/admin/players/delete", {
+        method:"POST",
+        headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
+        body: JSON.stringify({ userId, docId, username })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (btn) btn.disabled = false;
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal hapus akun", true);
+      notify("Akun dihapus");
+      loadPlayers();
     }
     if (token) { loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block"; loadPlayers(); }
   </script>
@@ -314,7 +326,7 @@ export class RemRoomDO {
       const doc = all.find((x) => x.userId === culprit.userId);
       if (doc) {
         const nextCredit = Math.max(0, (doc.creditScore ?? 100) - 5);
-        await this.fsPatchPlayer(doc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
+        await this.fsPatchPlayer(doc.docId || doc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
       }
     }
     const summary = room.players.map((p) => ({
@@ -336,9 +348,11 @@ export class RemRoomDO {
     const res = await fetch(`${FIRESTORE_BASE}/players?pageSize=200`);
     const data = await res.json().catch(() => ({}));
     return (data.documents || []).map((doc) => {
+      const docId = doc.name.split("/").pop();
       const f = doc.fields || {};
       return {
-        userId: f.userId?.stringValue || doc.name.split("/").pop(),
+        docId,
+        userId: f.userId?.stringValue || docId,
         username: f.username?.stringValue || "",
         passHash: f.passHash?.stringValue || "",
         rankPoints: Number(f.rankPoints?.integerValue ?? 0),
@@ -368,14 +382,43 @@ export class RemRoomDO {
     return res.ok;
   }
 
-  async fsPatchPlayer(userId, fields, mask) {
+  async fsPatchPlayer(docId, fields, mask) {
     const q = mask.map((m) => `updateMask.fieldPaths=${encodeURIComponent(m)}`).join("&");
-    const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}?${q}`, {
+    const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(docId)}?${q}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fields }),
     });
     return res.ok;
+  }
+
+  async fsDeletePlayerDocs({ userId, docId, username }) {
+    const players = await this.fsGetPlayers();
+    const targetKey = this.norm(username);
+    const targets = new Set();
+
+    if (docId) targets.add(String(docId));
+    if (userId) targets.add(String(userId));
+    for (const p of players) {
+      if ((userId && p.userId === String(userId)) || (targetKey && this.norm(p.username) === targetKey)) {
+        targets.add(p.docId);
+      }
+    }
+
+    if (targets.size === 0) return { ok: false, error: "Akun tidak ditemukan di Firestore" };
+
+    let deletedAny = false;
+    let lastError = "Gagal menghapus dokumen Firestore";
+    for (const id of targets) {
+      const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.ok) {
+        deletedAny = true;
+      } else if (res.status !== 404) {
+        const body = await res.text().catch(() => "");
+        lastError = `Firestore DELETE ${res.status}: ${body || "ditolak"}`;
+      }
+    }
+    return deletedAny ? { ok: true } : { ok: false, error: lastError };
   }
 
   isUserOnline(key) {
@@ -480,14 +523,16 @@ export class RemRoomDO {
         fields.passHash = { stringValue: await this.sha256(`${String(b.username).trim().toLowerCase()}:${b.newPassword}`) };
         mask.push("passHash");
       }
-      const ok = await this.fsPatchPlayer(String(b.userId || ""), fields, mask);
+      const ok = await this.fsPatchPlayer(String(b.docId || b.userId || ""), fields, mask);
       return Response.json({ ok }, { status: ok ? 200 : 500, headers: cors });
     }
 
     if (url.pathname === "/api/admin/players/delete" && request.method === "POST") {
-      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
-      const { userId = "", username = "" } = await request.json().catch(() => ({}));
-      await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false, error: "Sesi admin berakhir" }, { status: 401, headers: cors });
+      const { userId = "", docId = "", username = "" } = await request.json().catch(() => ({}));
+      const delRes = await this.fsDeletePlayerDocs({ userId, docId, username });
+      if (!delRes.ok) return Response.json(delRes, { status: 500, headers: cors });
+
       const k = this.norm(username);
       if (k) {
         this.queue.delete(k);
@@ -688,7 +733,7 @@ export class RemRoomDO {
       const doc = all.find((x) => x.userId === s.userId);
       if (doc) {
         const nextRank = room.isRank ? Math.max(0, doc.rankPoints + (s.isWin ? 3 : -1)) : doc.rankPoints;
-        await this.fsPatchPlayer(doc.userId, { rankPoints: { integerValue: String(nextRank) }, wins: { integerValue: String(doc.wins + (s.isWin ? 1 : 0)) }, losses: { integerValue: String(doc.losses + (s.isWin ? 0 : 1)) } }, ["rankPoints", "wins", "losses"]);
+        await this.fsPatchPlayer(doc.docId || doc.userId, { rankPoints: { integerValue: String(nextRank) }, wins: { integerValue: String(doc.wins + (s.isWin ? 1 : 0)) }, losses: { integerValue: String(doc.losses + (s.isWin ? 0 : 1)) } }, ["rankPoints", "wins", "losses"]);
       }
     }
     const payload = {
