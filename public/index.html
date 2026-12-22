@@ -8,15 +8,8 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
     body { background: #0d3620; color: #fff; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 
-    .overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.88);
-      display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px;
-    }
-    .box {
-      background: #16472c; border: 2px solid #2e7d52; border-radius: 16px;
-      padding: 18px; width: 100%; max-width: 440px; text-align: center;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.6); max-height: 92dvh; overflow-y: auto;
-    }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px; }
+    .box { background: #16472c; border: 2px solid #2e7d52; border-radius: 16px; padding: 18px; width: 100%; max-width: 440px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.6); max-height: 92dvh; overflow-y: auto; }
     h1 { font-size: 1.4rem; margin-bottom: 6px; color: #ffd54f; }
     h2 { font-size: 1.15rem; margin-bottom: 10px; color: #a5d6a7; }
     p { font-size: 0.85rem; color: #d0e8da; margin-bottom: 10px; }
@@ -66,45 +59,20 @@
     .opponent.active-turn { border-color: #ffd54f; background: rgba(255,213,79,0.22); }
     .opp-cards { font-size: 0.98rem; font-weight: bold; color: #ffd54f; margin-top: 2px; }
 
-    .table-center {
-      flex: 1; display: flex; flex-direction: column; align-items: center;
-      justify-content: center; padding: 6px 12px; position: relative; min-height: 0;
-    }
-    .turn-banner {
-      background: rgba(0,0,0,0.65); padding: 5px 14px; border-radius: 20px;
-      font-size: 0.86rem; margin-bottom: 8px; color: #ffd54f; font-weight: bold;
-      border: 1px solid rgba(255,213,79,0.45); display: flex; align-items: center; gap: 8px;
-    }
+    .table-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 12px; position: relative; min-height: 0; }
+    .turn-banner { background: rgba(0,0,0,0.65); padding: 5px 14px; border-radius: 20px; font-size: 0.86rem; margin-bottom: 8px; color: #ffd54f; font-weight: bold; border: 1px solid rgba(255,213,79,0.45); display: flex; align-items: center; gap: 8px; }
     .timer-pill { background: #2e7d32; color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: bold; }
 
     .pile-wrapper { position: relative; width: 100%; max-width: 420px; min-height: 126px; display: flex; align-items: center; justify-content: center; }
     .pile-layer { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; }
     .pile-row { display: flex; gap: 5px; justify-content: center; flex-wrap: nowrap; }
     .pile-badge { margin-top: 2px; background: rgba(0,0,0,0.82); color: #ffd54f; font-size: 0.72rem; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
+    .rem-alert { background: #d32f2f; color: #fff; padding: 5px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: bold; margin-top: 6px; border: 1px solid #ffd54f; }
 
-    .rem-alert {
-      background: #d32f2f; color: #fff; padding: 5px 12px; border-radius: 8px;
-      font-size: 0.78rem; font-weight: bold; margin-top: 6px; border: 1px solid #ffd54f;
-    }
-
-    .side-history {
-      position: fixed; left: 10px; top: 50%; transform: translateY(-50%);
-      width: 200px; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.2);
-      border-radius: 10px; padding: 8px; font-size: 0.72rem; z-index: 20;
-    }
-    .side-history.collapsed .hist-body { display: none; }
-    .hist-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: #a5d6a7; margin-bottom: 4px; }
-    .hist-line { color: #e2e8f0; margin-bottom: 3px; line-height: 1.25; }
-
-    .side-chat {
-      position: fixed; right: 10px; top: 50%; transform: translateY(-50%);
-      width: 250px; max-height: 320px; background: rgba(0,0,0,0.72);
-      border: 1px solid rgba(255,213,79,0.35); border-radius: 10px; padding: 8px;
-      font-size: 0.72rem; z-index: 20; display: flex; flex-direction: column; gap: 6px;
-    }
+    .side-chat { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); width: 256px; max-height: 330px; background: rgba(0,0,0,0.74); border: 1px solid rgba(255,213,79,0.35); border-radius: 10px; padding: 8px; font-size: 0.72rem; z-index: 20; display: flex; flex-direction: column; gap: 6px; }
     .side-chat.collapsed .chat-body { display: none; }
     .chat-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: #ffd54f; }
-    .chat-messages { max-height: 130px; overflow-y: auto; line-height: 1.35; }
+    .chat-messages { max-height: 150px; overflow-y: auto; line-height: 1.35; }
     .chat-line { margin-bottom: 3px; word-break: break-word; }
     .chat-name { color: #ffd54f; font-weight: bold; }
     .quick-row { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -113,13 +81,7 @@
     .chat-input { flex: 1; margin: 0; padding: 5px 7px; border-radius: 6px; border: none; font-size: 0.74rem; text-align: left; font-weight: normal; }
     .chat-send { padding: 5px 8px; border-radius: 6px; font-size: 0.72rem; background: #22c55e; color: #052e16; }
 
-    .card {
-      width: 46px; height: 68px; background: #fff; border-radius: 7px;
-      display: flex; flex-direction: column; justify-content: space-between;
-      padding: 3px 4px; font-weight: bold; font-size: 0.88rem;
-      box-shadow: 0 3px 7px rgba(0,0,0,0.5); border: 1px solid #bbb;
-      transition: transform 0.14s; cursor: pointer;
-    }
+    .card { width: 46px; height: 68px; background: #fff; border-radius: 7px; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 4px; font-weight: bold; font-size: 0.88rem; box-shadow: 0 3px 7px rgba(0,0,0,0.5); border: 1px solid #bbb; transition: transform 0.14s; cursor: pointer; }
     .card.mini-pile { width: 58px; height: 84px; font-size: 0.96rem; padding: 4px 5px; border-radius: 8px; cursor: default; }
     .card.red { color: #d32f2f; }
     .card.black { color: #1a1a1a; }
@@ -137,21 +99,12 @@
     .btn-edit-on { background: #00acc1 !important; color: #fff !important; }
     .btn-autoskip-on { background: #ff9800 !important; color: #1b1b1b !important; }
 
-    #toast {
-      position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
-      background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px;
-      font-size: 0.84rem; font-weight: bold; z-index: 100; display: none;
-    }
-    #endBanner3s {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 70;
-      display: none; align-items: center; justify-content: center; text-align: center; padding: 20px;
-    }
+    #toast { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.84rem; font-weight: bold; z-index: 100; display: none; }
+    #endBanner3s { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 70; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; }
     table.summary-tbl { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.8rem; }
     table.summary-tbl th, table.summary-tbl td { padding: 5px; border-bottom: 1px solid rgba(255,255,255,0.2); text-align: center; }
 
-    @media (max-width: 780px) {
-      .side-history, .side-chat { position: static; transform: none; width: 100%; max-height: none; margin: 4px 0; }
-    }
+    @media (max-width: 780px) { .side-chat { position: static; transform: none; width: 100%; max-height: none; margin: 4px 0; } }
   </style>
 </head>
 <body>
@@ -168,7 +121,7 @@
   <div id="menuOverlay" class="overlay">
     <div class="box" id="authBox">
       <h1>🃏 REM 13 KARTU</h1>
-      <p>Rank Awal 0 (+3/-1) • Kredit 100 • Anti-Refresh</p>
+      <p>Rank Awal 0 (+3/-1) • Kredit 100 • Auto-Login</p>
       <div class="tabs">
         <button class="tab-btn active" id="tabLogin" onclick="switchAuthTab('LOGIN')">Login Akun</button>
         <button class="tab-btn" id="tabReg" onclick="switchAuthTab('REGISTER')">Registrasi</button>
@@ -262,14 +215,6 @@
 
   <div class="top-bar" id="opponentsBar"></div>
 
-  <div class="side-history" id="sideHistory">
-    <div class="hist-head">
-      <span>📜 Riwayat (3)</span>
-      <button class="btn-mini btn-secondary" style="width:auto;margin:0;padding:2px 6px;" onclick="toggleHistory()">Tutup</button>
-    </div>
-    <div class="hist-body" id="logBox"></div>
-  </div>
-
   <div class="side-chat" id="sideChat">
     <div class="chat-head">
       <span>💬 Chat</span>
@@ -283,7 +228,7 @@
         <button class="btn-quick" onclick="sendQuickChat('Yaelah di Rem', 'rem')">Yaelah di Rem</button>
       </div>
       <form class="chat-form" onsubmit="sendChat(event)">
-        <input type="text" class="chat-input" id="chatInput" placeholder="Chat All..." maxlength="120" autocomplete="off" />
+        <input type="text" class="chat-input" id="chatInput" placeholder="Chat (maks 50)..." maxlength="50" autocomplete="off" />
         <button type="submit" class="chat-send">Kirim</button>
       </form>
     </div>
@@ -314,6 +259,7 @@
 
   <script>
     const SID_KEY = "rem_sid";
+    const VER_KEY = "rem_build_ver";
     const sid = sessionStorage.getItem(SID_KEY) || (sessionStorage.setItem(SID_KEY, crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`), sessionStorage.getItem(SID_KEY));
     const wsUrl = `${location.protocol === "https:" ? "wss://" : "ws://"}${location.host}/ws?sid=${encodeURIComponent(sid)}`;
     const listeners = new Map();
@@ -348,9 +294,18 @@
 
     async function refreshPresenceHttp() {
       try {
-        const r = await fetch("/api/presence");
+        const r = await fetch(`/api/presence?_=${Date.now()}`, { cache: "no-store" });
         const d = await r.json();
         if (typeof d.online === "number") renderOnlineCount(d.online);
+        if (d.version) {
+          const prev = localStorage.getItem(VER_KEY);
+          if (prev && prev !== d.version) {
+            localStorage.setItem(VER_KEY, d.version);
+            location.reload();
+            return;
+          }
+          localStorage.setItem(VER_KEY, d.version);
+        }
       } catch {}
     }
 
@@ -382,21 +337,15 @@
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(gainPeak, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.type = type; osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(gainPeak, now); gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
       osc.connect(gain); gain.connect(audioCtx.destination);
       osc.start(now); osc.stop(now + dur + 0.02);
     }
 
     function speakLoud(text) {
       if (!soundEnabled || !("speechSynthesis" in window)) return;
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = "id-ID"; u.volume = 1.0; u.rate = 1.08;
-        speechSynthesis.speak(u);
-      } catch {}
+      try { const u = new SpeechSynthesisUtterance(text); u.lang = "id-ID"; u.volume = 1.0; u.rate = 1.08; speechSynthesis.speak(u); } catch {}
     }
 
     function playSfx(type, label) {
@@ -407,19 +356,8 @@
       else playTone(520, 0.14, "triangle", 0.2);
     }
 
-    function toggleSound() {
-      soundEnabled = !soundEnabled;
-      document.getElementById("soundToggleBtn").textContent = soundEnabled ? "🔊 ON" : "🔇 OFF";
-    }
-
-    function toggleHistory() {
-      const box = document.getElementById("sideHistory");
-      box.classList.toggle("collapsed");
-    }
-    function toggleChat() {
-      const box = document.getElementById("sideChat");
-      box.classList.toggle("collapsed");
-    }
+    function toggleSound() { soundEnabled = !soundEnabled; document.getElementById("soundToggleBtn").textContent = soundEnabled ? "🔊 ON" : "🔇 OFF"; }
+    function toggleChat() { document.getElementById("sideChat").classList.toggle("collapsed"); }
 
     function showToast(msg, isSuccess = false) {
       const t = document.getElementById("toast");
@@ -429,9 +367,7 @@
       showToast._t = setTimeout(() => { t.style.display = "none"; }, 3000);
     }
 
-    function escapeHtml(str) {
-      return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-    }
+    function escapeHtml(str) { return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
 
     function switchAuthTab(mode) {
       authMode = mode;
@@ -467,30 +403,12 @@
 
     function updateProfileBadge() {
       if (!myProfile) return;
-      document.getElementById("myProfileDisplay").innerHTML =
-        `👤 <b>${escapeHtml(myProfile.name)}</b> • ID: <b>${myProfile.userId}</b><br>` +
-        `🏆 Rank: <b>${myProfile.rankPoints ?? 0} Poin</b> • 🛡️ Kredit Skor: <b>${myProfile.creditScore ?? 100}</b>`;
+      document.getElementById("myProfileDisplay").innerHTML = `👤 <b>${escapeHtml(myProfile.name)}</b> • ID: <b>${myProfile.userId}</b><br>🏆 Rank: <b>${myProfile.rankPoints ?? 0} Poin</b> • 🛡️ Kredit Skor: <b>${myProfile.creditScore ?? 100}</b>`;
     }
 
-    function openLeaderboard(page = 1) {
-      currentLbPage = page;
-      document.getElementById("searchResultArea").innerHTML = "";
-      document.getElementById("searchPlayerInput").value = "";
-      showMenuSection("leaderboardBox");
-      socket.emit("getLeaderboard", { page: currentLbPage });
-    }
-
-    function changeLbPage(delta) {
-      const target = currentLbPage + delta;
-      if (target >= 1 && target <= totalLbPages) openLeaderboard(target);
-    }
-
-    function searchPlayerStats() {
-      const q = document.getElementById("searchPlayerInput").value.trim();
-      if (!q) return showToast("Masukkan Nama atau ID untuk mencari!");
-      socket.emit("searchPlayerStats", q);
-    }
-
+    function openLeaderboard(page = 1) { currentLbPage = page; document.getElementById("searchResultArea").innerHTML = ""; document.getElementById("searchPlayerInput").value = ""; showMenuSection("leaderboardBox"); socket.emit("getLeaderboard", { page: currentLbPage }); }
+    function changeLbPage(delta) { const t = currentLbPage + delta; if (t >= 1 && t <= totalLbPages) openLeaderboard(t); }
+    function searchPlayerStats() { const q = document.getElementById("searchPlayerInput").value.trim(); if (!q) return showToast("Masukkan Nama atau ID!"); socket.emit("searchPlayerStats", q); }
     function openMyStats() { if (!myProfile) return; showMenuSection("myStatsBox"); socket.emit("getMyStats"); }
 
     function renderStatCardHtml(stat) {
@@ -500,33 +418,17 @@
       return `<div class="stat-card"><div><b>${escapeHtml(stat.username)}</b> <span style="color:#ffd54f;">(ID: ${stat.userId})</span></div><div class="stat-grid"><div class="stat-item"><div class="stat-val">🏆 ${stat.rankPoints ?? 0}</div><div>Poin Rank</div></div><div class="stat-item"><div class="stat-val">🛡️ ${stat.creditScore ?? 100}</div><div>Kredit Skor</div></div><div class="stat-item"><div class="stat-val" style="color:#69f0ae;">${stat.wins || 0}</div><div>Menang</div></div><div class="stat-item"><div class="stat-val" style="color:#ff8a80;">${stat.losses || 0}</div><div>Kalah</div></div></div><div style="text-align:center;margin-top:8px;color:#a5d6a7;">Win Rate: <b>${wr}%</b></div></div>`;
     }
 
-    function startRankMatch() {
-      if ((myProfile?.creditScore ?? 100) < 85) return showToast("Kredit Skor minimal 85 untuk main Rank!");
-      renderRankSlots(1); showMenuSection("rankQueueBox"); socket.emit("joinRankQueue");
-    }
-
+    function startRankMatch() { if ((myProfile?.creditScore ?? 100) < 85) return showToast("Kredit Skor minimal 85!"); renderRankSlots(1); showMenuSection("rankQueueBox"); socket.emit("joinRankQueue"); }
     function cancelRank() { socket.emit("cancelRankQueue"); goToMainMenuImmediate(); }
     function createCustomRoom() { socket.emit("createCustomRoom"); }
-    function joinCustomRoom() {
-      const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
-      if (!code) return showToast("Masukkan kode room dulu!");
-      socket.emit("joinCustomRoom", code);
-    }
+    function joinCustomRoom() { const code = document.getElementById("roomCodeInput").value.trim().toUpperCase(); if (!code) return showToast("Masukkan kode room!"); socket.emit("joinCustomRoom", code); }
     function requestStartRoom() { socket.emit("requestStartRoom"); }
-
-    function votePlayAgain() {
-      const btn = document.getElementById("btnPlayAgain");
-      btn.disabled = true; btn.textContent = "⏳ Menunggu Pemain Lain...";
-      socket.emit("votePlayAgain");
-    }
+    function votePlayAgain() { const btn = document.getElementById("btnPlayAgain"); btn.disabled = true; btn.textContent = "⏳ Menunggu Pemain Lain..."; socket.emit("votePlayAgain"); }
 
     function goToMainMenuImmediate() {
-      clearTimeout(autoSkipTimer);
-      activeRoomCode = null; selectedIds.clear(); customHandOrder = []; currentState = null;
-      isEditHandMode = false; swapSourceCardId = null;
-      document.getElementById("chatMessages").innerHTML = "";
-      if (myProfile) { updateProfileBadge(); showMenuSection("mainMenuBox"); }
-      else showMenuSection("authBox");
+      clearTimeout(autoSkipTimer); activeRoomCode = null; selectedIds.clear(); customHandOrder = []; currentState = null;
+      isEditHandMode = false; swapSourceCardId = null; document.getElementById("chatMessages").innerHTML = "";
+      if (myProfile) { updateProfileBadge(); showMenuSection("mainMenuBox"); } else showMenuSection("authBox");
     }
 
     function surrenderOrLeave() { socket.emit("surrenderAndLeave"); goToMainMenuImmediate(); }
@@ -548,58 +450,30 @@
       playTone(720, 0.08, "triangle", 0.15);
       if (isEditHandMode) {
         if (!swapSourceCardId) swapSourceCardId = cardId;
-        else {
-          const a = customHandOrder.indexOf(swapSourceCardId);
-          const b = customHandOrder.indexOf(cardId);
-          if (a !== -1 && b !== -1) [customHandOrder[a], customHandOrder[b]] = [customHandOrder[b], customHandOrder[a]];
-          swapSourceCardId = null;
-        }
-        renderHand();
-        return;
+        else { const a = customHandOrder.indexOf(swapSourceCardId), b = customHandOrder.indexOf(cardId); if (a !== -1 && b !== -1) [customHandOrder[a], customHandOrder[b]] = [customHandOrder[b], customHandOrder[a]]; swapSourceCardId = null; }
+        renderHand(); return;
       }
-      if (selectedIds.has(cardId)) selectedIds.delete(cardId);
-      else selectedIds.add(cardId);
+      if (selectedIds.has(cardId)) selectedIds.delete(cardId); else selectedIds.add(cardId);
       renderHand();
     }
 
-    function playSelected() {
-      if (!selectedIds.size) return showToast("Pilih kartu dulu!");
-      playTone(480, 0.12, "triangle", 0.25);
-      socket.emit("playCards", { cardIds: [...selectedIds] });
-      selectedIds.clear();
-    }
-
+    function playSelected() { if (!selectedIds.size) return showToast("Pilih kartu dulu!"); playTone(480, 0.12, "triangle", 0.25); socket.emit("playCards", { cardIds: [...selectedIds] }); selectedIds.clear(); }
     function passTurn() { playSfx("PASS"); socket.emit("passTurn"); }
-
-    function toggleAutoSkip() {
-      autoSkipEnabled = !autoSkipEnabled;
-      const btn = document.getElementById("btnAutoSkip");
-      btn.textContent = autoSkipEnabled ? "⏩ Auto-Skip: ON" : "⏩ Auto-Skip: OFF";
-      btn.classList.toggle("btn-autoskip-on", autoSkipEnabled);
-    }
-
-    function toggleEditHand() {
-      isEditHandMode = !isEditHandMode; swapSourceCardId = null;
-      const btn = document.getElementById("btnEditHand");
-      btn.textContent = isEditHandMode ? "✅ Selesai Edit" : "✏️ Edit Susunan";
-      btn.classList.toggle("btn-edit-on", isEditHandMode);
-      document.getElementById("myHand").classList.toggle("edit-active", isEditHandMode);
-      renderHand();
-    }
+    function toggleAutoSkip() { autoSkipEnabled = !autoSkipEnabled; const btn = document.getElementById("btnAutoSkip"); btn.textContent = autoSkipEnabled ? "⏩ Auto-Skip: ON" : "⏩ Auto-Skip: OFF"; btn.classList.toggle("btn-autoskip-on", autoSkipEnabled); }
+    function toggleEditHand() { isEditHandMode = !isEditHandMode; swapSourceCardId = null; const btn = document.getElementById("btnEditHand"); btn.textContent = isEditHandMode ? "✅ Selesai Edit" : "✏️ Edit Susunan"; btn.classList.toggle("btn-edit-on", isEditHandMode); document.getElementById("myHand").classList.toggle("edit-active", isEditHandMode); renderHand(); }
 
     function sendQuickChat(text, quickKey) {
       if (!activeRoomCode) return;
-      const now = Date.now();
-      const rem = Math.ceil((10000 - (now - lastQuickAt)) / 1000);
+      const rem = Math.ceil((10000 - (Date.now() - lastQuickAt)) / 1000);
       if (rem > 0) return showToast(`Cooldown Quick Chat: ${rem}s`);
-      lastQuickAt = now;
-      socket.emit("roomChat", { text, isQuick: true, quickKey });
+      lastQuickAt = Date.now();
+      socket.emit("roomChat", { text: String(text).slice(0, 50), isQuick: true, quickKey });
     }
 
     function sendChat(e) {
       e.preventDefault();
       const inp = document.getElementById("chatInput");
-      const text = inp.value.trim();
+      const text = inp.value.trim().slice(0, 50);
       if (!text || !activeRoomCode) return;
       socket.emit("roomChat", text);
       inp.value = "";
@@ -609,9 +483,8 @@
       const box = document.getElementById("chatMessages");
       const div = document.createElement("div");
       div.className = "chat-line";
-      div.innerHTML = `<span class="chat-name">${escapeHtml(msg.name)}</span>: ${escapeHtml(msg.text)}`;
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
+      div.innerHTML = `<span class="chat-name">${escapeHtml(msg.name)}</span>: ${escapeHtml(String(msg.text || "").slice(0, 50))}`;
+      box.appendChild(div); box.scrollTop = box.scrollHeight;
       if (msg.isQuick) playSfx("QUICK", msg.text);
     }
 
@@ -636,99 +509,58 @@
       document.getElementById("summaryBody").innerHTML = (d.summary || []).map(s => `<tr><td>${escapeHtml(s.name)} (${s.userId})</td><td>${s.remaining}</td><td>${s.highestCard}</td><td>${s.deltaText}</td></tr>`).join("");
       document.getElementById("playAgainStatusText").textContent = `Play Again: ${d.votesCount ?? 0} / ${d.totalPlayers ?? 4} Pemain Setuju`;
       document.getElementById("playAgainNamesText").textContent = (d.votedNames && d.votedNames.length) ? `Setuju: ${d.votedNames.join(", ")}` : "Belum ada yang setuju";
-      const btn = document.getElementById("btnPlayAgain");
-      btn.disabled = false; btn.textContent = "🔄 Play Again (Setuju)";
+      const btn = document.getElementById("btnPlayAgain"); btn.disabled = false; btn.textContent = "🔄 Play Again (Setuju)";
     }
 
     socket.on("presenceUpdate", ({ online }) => renderOnlineCount(online));
     socket.on("rankQueueUpdate", ({ count }) => renderRankSlots(count));
     socket.on("sfxEvent", ({ type, by }) => playSfx(type, by));
-    socket.on("authSuccess", ({ profile, activeRoomCode: rCode }) => {
-      myProfile = profile; activeRoomCode = rCode; updateProfileBadge();
-      document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${profile.name} (${profile.userId})`;
-      if (!rCode) showMenuSection("mainMenuBox");
-    });
+    socket.on("authSuccess", ({ profile, activeRoomCode: rCode }) => { myProfile = profile; activeRoomCode = rCode; updateProfileBadge(); document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${profile.name} (${profile.userId})`; if (!rCode) showMenuSection("mainMenuBox"); });
     socket.on("authError", m => showToast(m));
     socket.on("forceLogout", () => { if (localStorage.getItem("rem_auth_cred")) location.reload(); });
     socket.on("roomCreated", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
     socket.on("roomJoined", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
-    socket.on("lobbyUpdate", d => {
-      document.getElementById("displayRoomCode").textContent = d.roomCode;
-      document.getElementById("waitStatus").textContent = `Pemain (${d.players.length}/4)`;
-      document.getElementById("playerList").innerHTML = d.players.map(p => `<li><span>${escapeHtml(p.name)}</span><span>${p.userId === d.hostUserId ? "👑" : "Siap"}</span></li>`).join("");
-      document.getElementById("startRoomBtn").style.display = d.hostUserId === myProfile?.userId ? "block" : "none";
-    });
+    socket.on("lobbyUpdate", d => { document.getElementById("displayRoomCode").textContent = d.roomCode; document.getElementById("waitStatus").textContent = `Pemain (${d.players.length}/4)`; document.getElementById("playerList").innerHTML = d.players.map(p => `<li><span>${escapeHtml(p.name)}</span><span>${p.userId === d.hostUserId ? "👑" : "Siap"}</span></li>`).join(""); document.getElementById("startRoomBtn").style.display = d.hostUserId === myProfile?.userId ? "block" : "none"; });
     socket.on("gameState", st => {
       currentState = st; activeRoomCode = st.roomCode; turnDeadline = st.turnDeadline || Date.now() + 15000;
-      document.getElementById("menuOverlay").style.display = "none";
-      document.getElementById("endOverlay").style.display = "none";
-      document.getElementById("endBanner3s").style.display = "none";
+      document.getElementById("menuOverlay").style.display = "none"; document.getElementById("endOverlay").style.display = "none"; document.getElementById("endBanner3s").style.display = "none";
       document.getElementById("roomInfoBadge").textContent = `Room: ${st.roomCode}`;
       document.getElementById("turnBannerText").textContent = st.turnUserId === st.myUserId ? "🔥 Giliranmu!" : `⏳ Giliran ${st.turnName}`;
       document.getElementById("remWarning").style.display = st.remActive ? "block" : "none";
-      document.getElementById("opponentsBar").innerHTML = (st.playersInfo || [])
-        .filter(p => p.userId !== st.myUserId)
-        .map(p => `<div class="opponent ${p.isTurn ? "active-turn" : ""}">${escapeHtml(p.name)}<div class="opp-cards">${p.cardCount}</div></div>`).join("");
+      document.getElementById("opponentsBar").innerHTML = (st.playersInfo || []).filter(p => p.userId !== st.myUserId).map(p => `<div class="opponent ${p.isTurn ? "active-turn" : ""}">${escapeHtml(p.name)}<div class="opp-cards">${p.cardCount}</div></div>`).join("");
       const top = (st.tablePile || []).slice(-1)[0];
-      document.getElementById("playedArea").innerHTML = top
-        ? `<div class="pile-layer"><div class="pile-row">${top.cards.map(c => `<div class="card mini-pile ${c.suit === "♦" || c.suit === "♥" ? "red" : "black"}">${c.rank}<div class="suit-big">${c.suit}</div></div>`).join("")}</div><div class="pile-badge">${escapeHtml(top.by)}</div></div>`
-        : `<span style="opacity:0.5;font-size:0.85rem;">Meja kosong</span>`;
-      document.getElementById("logBox").innerHTML = (st.logs || []).slice(-3).map(l => `<div class="hist-line">• ${escapeHtml(l)}</div>`).join("");
-      syncHandOrderWithServer(st.myHand || []);
-      renderHand(); updateActionButtons();
+      document.getElementById("playedArea").innerHTML = top ? `<div class="pile-layer"><div class="pile-row">${top.cards.map(c => `<div class="card mini-pile ${c.suit === "♦" || c.suit === "♥" ? "red" : "black"}">${c.rank}<div class="suit-big">${c.suit}</div></div>`).join("")}</div><div class="pile-badge">${escapeHtml(top.by)}</div></div>` : `<span style="opacity:0.5;font-size:0.85rem;">Meja kosong</span>`;
+      syncHandOrderWithServer(st.myHand || []); renderHand(); updateActionButtons();
       clearTimeout(autoSkipTimer);
-      if (autoSkipEnabled && st.turnUserId === st.myUserId && st.lastPlay && !st.requireThreeDiamond && !st.remActive) {
-        autoSkipTimer = setTimeout(passTurn, 2000);
-      }
+      if (autoSkipEnabled && st.turnUserId === st.myUserId && st.lastPlay && !st.requireThreeDiamond && !st.remActive) autoSkipTimer = setTimeout(passTurn, 2000);
     });
     socket.on("roomChat", appendChatLine);
     socket.on("gameError", m => showToast(m));
     socket.on("roomError", m => { showToast(m); goToMainMenuImmediate(); });
-    socket.on("leaderboardData", ({ list, page, totalPages }) => {
-      currentLbPage = page; totalLbPages = totalPages;
-      document.getElementById("lbTableBody").innerHTML = (list || []).map((x, i) => `<tr><td>#${(page - 1) * 10 + i + 1}</td><td>${escapeHtml(x.username)}<span style="display:block;font-size:0.7rem;color:#a5d6a7;">ID: ${x.userId}</span></td><td>${x.wins}/${x.losses}</td><td><b>${x.rankPoints}</b></td></tr>`).join("") || `<tr><td colspan="4">Belum ada data</td></tr>`;
-      document.getElementById("lbPageInfo").textContent = `Hal ${page} / ${totalPages}`;
-    });
+    socket.on("leaderboardData", ({ list, page, totalPages }) => { currentLbPage = page; totalLbPages = totalPages; document.getElementById("lbTableBody").innerHTML = (list || []).map((x, i) => `<tr><td>#${(page - 1) * 10 + i + 1}</td><td>${escapeHtml(x.username)}<span style="display:block;font-size:0.7rem;color:#a5d6a7;">ID: ${x.userId}</span></td><td>${x.wins}/${x.losses}</td><td><b>${x.rankPoints}</b></td></tr>`).join("") || `<tr><td colspan="4">Belum ada data</td></tr>`; document.getElementById("lbPageInfo").textContent = `Hal ${page} / ${totalPages}`; });
     socket.on("searchPlayerResult", p => { document.getElementById("searchResultArea").innerHTML = renderStatCardHtml(p); });
     socket.on("myStatsData", p => { document.getElementById("myStatsContent").innerHTML = renderStatCardHtml(p); });
-    socket.on("playAgainUpdate", ({ votesCount, totalPlayers, votedNames }) => {
-      document.getElementById("playAgainStatusText").textContent = `Play Again: ${votesCount} / ${totalPlayers} Pemain Setuju`;
-      document.getElementById("playAgainNamesText").textContent = (votedNames && votedNames.length) ? `Setuju: ${votedNames.join(", ")}` : "Belum ada yang setuju";
-    });
-    socket.on("gameEndedDelayed", d => {
-      document.getElementById("bannerTitle").textContent = d.isBom ? `💥 KENA BOM! ${d.winnerName} MENANG!` : `🏆 ${d.winnerName} MENANG!`;
-      document.getElementById("bannerSub").textContent = d.reason || "";
-      document.getElementById("endBanner3s").style.display = "flex";
-      setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000);
-    });
+    socket.on("playAgainUpdate", ({ votesCount, totalPlayers, votedNames }) => { document.getElementById("playAgainStatusText").textContent = `Play Again: ${votesCount} / ${totalPlayers} Pemain Setuju`; document.getElementById("playAgainNamesText").textContent = (votedNames && votedNames.length) ? `Setuju: ${votedNames.join(", ")}` : "Belum ada yang setuju"; });
+    socket.on("gameEndedDelayed", d => { document.getElementById("bannerTitle").textContent = d.isBom ? `💥 KENA BOM! ${d.winnerName} MENANG!` : `🏆 ${d.winnerName} MENANG!`; document.getElementById("bannerSub").textContent = d.reason || ""; document.getElementById("endBanner3s").style.display = "flex"; setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000); });
     socket.on("gameEnded", applyEndPayload);
 
     setInterval(() => {
       if (!currentState?.started || !turnDeadline) return;
       const rem = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
       const el = document.getElementById("turnTimerText");
-      el.textContent = rem + "s";
-      el.style.background = rem <= 5 ? "#b71c1c" : "#2e7d32";
+      el.textContent = rem + "s"; el.style.background = rem <= 5 ? "#b71c1c" : "#2e7d32";
       if (rem === 0 && !netReloadPending) socket.emit("ping");
     }, 250);
 
+    setInterval(refreshPresenceHttp, 8000);
+
     function showNetworkLoading(show) {
       let el = document.getElementById("netLoadingOverlay");
-      if (!el) {
-        el = document.createElement("div"); el.id = "netLoadingOverlay"; el.className = "overlay";
-        el.innerHTML = '<div class="box"><h2>Loading network...</h2><p>Menyesuaikan koneksi jaringan...</p></div>';
-        document.body.appendChild(el);
-      }
+      if (!el) { el = document.createElement("div"); el.id = "netLoadingOverlay"; el.className = "overlay"; el.innerHTML = '<div class="box"><h2>Loading network...</h2><p>Menyesuaikan koneksi jaringan...</p></div>'; document.body.appendChild(el); }
       el.style.display = show ? "flex" : "none";
     }
-    function markOfflineBeacon() {
-      if (!myProfile?.name) return;
-      navigator.sendBeacon("/api/session/offline", new Blob([JSON.stringify({ username: myProfile.name, sid })], { type: "application/json" }));
-    }
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) { wasAwayFromGame = true; markOfflineBeacon(); }
-      else if (wasAwayFromGame && myProfile) location.reload();
-    });
+    function markOfflineBeacon() { if (!myProfile?.name) return; navigator.sendBeacon("/api/session/offline", new Blob([JSON.stringify({ username: myProfile.name, sid })], { type: "application/json" })); }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { wasAwayFromGame = true; markOfflineBeacon(); } else if (wasAwayFromGame && myProfile) location.reload(); });
     window.addEventListener("pagehide", markOfflineBeacon);
     window.addEventListener("pageshow", e => { if (e.persisted && myProfile) location.reload(); });
     window.addEventListener("offline", () => { netReloadPending = true; markOfflineBeacon(); showNetworkLoading(true); });
