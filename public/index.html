@@ -8,8 +8,8 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
     body { background: #0d3620; color: #fff; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 
-    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px; }
-    .box { background: #16472c; border: 2px solid #2e7d52; border-radius: 16px; padding: 18px; width: 100%; max-width: 440px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.6); max-height: 92dvh; overflow-y: auto; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; z-index: 120; padding: 14px; pointer-events: auto; }
+    .box { position: relative; z-index: 121; background: #16472c; border: 2px solid #2e7d52; border-radius: 16px; padding: 18px; width: 100%; max-width: 440px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.6); max-height: 92dvh; overflow-y: auto; pointer-events: auto; }
     h1 { font-size: 1.4rem; margin-bottom: 6px; color: #ffd54f; }
     h2 { font-size: 1.15rem; margin-bottom: 10px; color: #a5d6a7; }
     p { font-size: 0.85rem; color: #d0e8da; margin-bottom: 10px; }
@@ -18,7 +18,7 @@
     .tab-btn { flex: 1; padding: 9px; border-radius: 10px; font-weight: bold; background: rgba(0,0,0,0.3); color: #b9dec9; border: none; cursor: pointer; }
     .tab-btn.active { background: #ffb300; color: #1b1b1b; }
 
-    input { width: 100%; padding: 10px; border-radius: 10px; border: none; font-size: 0.92rem; margin-bottom: 10px; text-align: center; font-weight: bold; }
+    input { width: 100%; padding: 10px; border-radius: 10px; border: none; font-size: 0.92rem; margin-bottom: 10px; text-align: center; font-weight: bold; user-select: text; }
     button { padding: 9px 13px; border: none; border-radius: 10px; font-weight: bold; font-size: 0.88rem; cursor: pointer; transition: transform 0.1s; }
     button:active { transform: scale(0.96); }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -99,8 +99,8 @@
     .btn-edit-on { background: #00acc1 !important; color: #fff !important; }
     .btn-autoskip-on { background: #ff9800 !important; color: #1b1b1b !important; }
 
-    #toast { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.84rem; font-weight: bold; z-index: 100; display: none; }
-    #endBanner3s { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 70; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+    #toast { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.84rem; font-weight: bold; z-index: 250; display: none; }
+    #endBanner3s { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 180; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; }
     table.summary-tbl { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.8rem; }
     table.summary-tbl th, table.summary-tbl td { padding: 5px; border-bottom: 1px solid rgba(255,255,255,0.2); text-align: center; }
 
@@ -112,7 +112,7 @@
 
   <div id="endBanner3s">
     <div class="box">
-      <h1 id="bannerTitle">🏆 HASIL PERTANDINGAN</h1>
+      <h1 id="bannerTitle">HASIL PERTANDINGAN</h1>
       <p id="bannerSub" style="font-size:1rem;color:#ffd54f;"></p>
       <p style="font-size:0.8rem;opacity:0.8;">Menampilkan rekap dalam 3 detik...</p>
     </div>
@@ -120,39 +120,41 @@
 
   <div id="menuOverlay" class="overlay">
     <div class="box" id="authBox">
-      <h1>🃏 REM 13 KARTU</h1>
+      <h1>REM 13 KARTU</h1>
       <p>Rank Awal 0 (+3/-1) • Kredit 100 • Auto-Login</p>
       <div class="tabs">
-        <button class="tab-btn active" id="tabLogin" onclick="switchAuthTab('LOGIN')">Login Akun</button>
-        <button class="tab-btn" id="tabReg" onclick="switchAuthTab('REGISTER')">Registrasi</button>
+        <button type="button" class="tab-btn active" id="tabLogin" onclick="switchAuthTab('LOGIN')">Login Akun</button>
+        <button type="button" class="tab-btn" id="tabReg" onclick="switchAuthTab('REGISTER')">Registrasi</button>
       </div>
-      <input type="text" id="authUsername" placeholder="Username (3-14 karakter)" maxlength="14" />
-      <input type="password" id="authPassword" placeholder="Password (min. 4 karakter)" maxlength="24" />
-      <button class="btn-primary" id="authSubmitBtn" onclick="submitAuth()">🔓 Login Masuk</button>
+      <form onsubmit="submitAuth(event)">
+        <input type="text" id="authUsername" placeholder="Username (3-14 karakter)" maxlength="14" autocomplete="username" />
+        <input type="password" id="authPassword" placeholder="Password (min. 4 karakter)" maxlength="24" autocomplete="current-password" />
+        <button type="submit" class="btn-primary" id="authSubmitBtn">Login Masuk</button>
+      </form>
     </div>
 
     <div class="box" id="mainMenuBox" style="display:none;">
-      <h1>🃏 MAIN MENU</h1>
+      <h1>MAIN MENU</h1>
       <div class="profile-badge" id="myProfileDisplay">Akun: -</div>
-      <div class="online-pill" id="onlinePlayersBadge">🟢 Players Online: 0</div>
-      <button class="btn-rank" onclick="startRankMatch()">🏆 MODE RANK (Min. Kredit 85)</button>
-      <button class="btn-custom" onclick="createCustomRoom()">🏠 Buat Custom Room</button>
+      <div class="online-pill" id="onlinePlayersBadge">Players Online: 0</div>
+      <button type="button" class="btn-rank" onclick="startRankMatch()">MODE RANK (Min. Kredit 85)</button>
+      <button type="button" class="btn-custom" onclick="createCustomRoom()">Buat Custom Room</button>
       <div style="display:flex; gap:6px; margin-bottom:8px;">
         <input type="text" id="roomCodeInput" placeholder="Kode Room..." maxlength="6" style="margin:0; text-transform:uppercase;" />
-        <button class="btn-primary" style="width:auto; margin:0;" onclick="joinCustomRoom()">Gabung</button>
+        <button type="button" class="btn-primary" style="width:auto; margin:0;" onclick="joinCustomRoom()">Gabung</button>
       </div>
       <div style="display:flex; gap:6px;">
-        <button class="btn-info" onclick="openLeaderboard(1)">📊 Leaderboard</button>
-        <button class="btn-info" onclick="openMyStats()">👤 Statistik Saya</button>
+        <button type="button" class="btn-info" onclick="openLeaderboard(1)">Leaderboard</button>
+        <button type="button" class="btn-info" onclick="openMyStats()">Statistik Saya</button>
       </div>
-      <button class="btn-secondary" onclick="logoutAccount()">🚪 Logout Akun</button>
+      <button type="button" class="btn-secondary" onclick="logoutAccount()">Logout Akun</button>
     </div>
 
     <div class="box" id="leaderboardBox" style="display:none;">
-      <h2>🏆 TOP LEADERBOARD</h2>
+      <h2>TOP LEADERBOARD</h2>
       <div style="display:flex; gap:6px; margin-bottom:8px;">
         <input type="text" id="searchPlayerInput" placeholder="Cari Nama atau ID Angka..." style="margin:0; font-size:0.85rem;" />
-        <button class="btn-primary" style="width:auto; margin:0;" onclick="searchPlayerStats()">Cari</button>
+        <button type="button" class="btn-primary" style="width:auto; margin:0;" onclick="searchPlayerStats()">Cari</button>
       </div>
       <div id="searchResultArea"></div>
       <table class="lb-table">
@@ -160,24 +162,24 @@
         <tbody id="lbTableBody"></tbody>
       </table>
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-        <button class="btn-secondary" style="width:auto; margin:0; padding:6px 12px;" id="lbPrevBtn" onclick="changeLbPage(-1)">◀ Prev</button>
+        <button type="button" class="btn-secondary" style="width:auto; margin:0; padding:6px 12px;" id="lbPrevBtn" onclick="changeLbPage(-1)">Prev</button>
         <span id="lbPageInfo" style="font-size:0.8rem;">Hal 1 / 1</span>
-        <button class="btn-secondary" style="width:auto; margin:0; padding:6px 12px;" id="lbNextBtn" onclick="changeLbPage(1)">Next ▶</button>
+        <button type="button" class="btn-secondary" style="width:auto; margin:0; padding:6px 12px;" id="lbNextBtn" onclick="changeLbPage(1)">Next</button>
       </div>
-      <button class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
+      <button type="button" class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
     </div>
 
     <div class="box" id="myStatsBox" style="display:none;">
-      <h2>👤 STATISTIK PEMAIN</h2>
+      <h2>STATISTIK PEMAIN</h2>
       <div id="myStatsContent"></div>
-      <button class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
+      <button type="button" class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
     </div>
 
     <div class="box" id="rankQueueBox" style="display:none;">
-      <h2>🔍 Mencari Lawan Rank...</h2>
+      <h2>Mencari Lawan Rank...</h2>
       <p id="rankQueueText">0/4 pemain ditemukan</p>
       <div class="mm-slots" id="mmSlots"></div>
-      <button class="btn-secondary" onclick="cancelRank()">Batal</button>
+      <button type="button" class="btn-secondary" onclick="cancelRank()">Batal</button>
     </div>
 
     <div class="box" id="lobbyBox" style="display:none;">
@@ -185,14 +187,14 @@
       <div class="room-code-box" id="displayRoomCode">----</div>
       <p id="waitStatus">Bagikan kode di atas ke teman (1/4)</p>
       <ul class="player-list" id="playerList"></ul>
-      <button class="btn-primary" id="startRoomBtn" style="display:none;" onclick="requestStartRoom()">▶️ Mulai Permainan</button>
-      <button class="btn-secondary" onclick="surrenderOrLeave()">Keluar Room</button>
+      <button type="button" class="btn-primary" id="startRoomBtn" style="display:none;" onclick="requestStartRoom()">Mulai Permainan</button>
+      <button type="button" class="btn-secondary" onclick="surrenderOrLeave()">Keluar Room</button>
     </div>
   </div>
 
   <div id="endOverlay" class="overlay" style="display:none;">
     <div class="box">
-      <h1 id="winTitle">🏆 1 PEMENANG!</h1>
+      <h1 id="winTitle">1 PEMENANG!</h1>
       <p id="winReason"></p>
       <table class="summary-tbl">
         <thead><tr><th>Pemain (ID)</th><th>Sisa</th><th>Tertinggi</th><th>Hasil</th></tr></thead>
@@ -200,16 +202,16 @@
       </table>
       <p id="playAgainStatusText" style="color:#ffd54f; font-weight:bold;">Play Again: 0 / 4 Pemain Setuju</p>
       <p id="playAgainNamesText" style="font-size:0.78rem; color:#bbf7d0;">Belum ada yang setuju</p>
-      <button class="btn-primary" id="btnPlayAgain" onclick="votePlayAgain()">🔄 Play Again (Setuju)</button>
-      <button class="btn-secondary" onclick="goToMainMenuImmediate()">Kembali ke Main Menu</button>
+      <button type="button" class="btn-primary" id="btnPlayAgain" onclick="votePlayAgain()">Play Again (Setuju)</button>
+      <button type="button" class="btn-secondary" onclick="goToMainMenuImmediate()">Kembali ke Main Menu</button>
     </div>
   </div>
 
   <div class="header-strip">
     <span id="roomInfoBadge">Room: -</span>
     <div class="header-actions">
-      <button class="btn-mini btn-secondary" id="soundToggleBtn" onclick="toggleSound()">🔊 ON</button>
-      <button class="btn-mini btn-pass" onclick="surrenderOrLeave()">🏳️ Menyerah</button>
+      <button type="button" class="btn-mini btn-secondary" id="soundToggleBtn" onclick="toggleSound()">ON</button>
+      <button type="button" class="btn-mini btn-pass" onclick="surrenderOrLeave()">Menyerah</button>
     </div>
   </div>
 
@@ -217,15 +219,15 @@
 
   <div class="side-chat" id="sideChat">
     <div class="chat-head">
-      <span>💬 Chat</span>
-      <button class="btn-mini btn-secondary" style="width:auto;margin:0;padding:2px 6px;" onclick="toggleChat()">Tutup</button>
+      <span>Chat</span>
+      <button type="button" class="btn-mini btn-secondary" style="width:auto;margin:0;padding:2px 6px;" onclick="toggleChat()">Tutup</button>
     </div>
     <div class="chat-body">
       <div class="chat-messages" id="chatMessages"></div>
       <div class="quick-row">
-        <button class="btn-quick" onclick="sendQuickChat('Well Played', 'wp')">Well Played</button>
-        <button class="btn-quick" onclick="sendQuickChat('Good game', 'gg')">Good game</button>
-        <button class="btn-quick" onclick="sendQuickChat('Yaelah di Rem', 'rem')">Yaelah di Rem</button>
+        <button type="button" class="btn-quick" onclick="sendQuickChat('Well Played', 'wp')">Well Played</button>
+        <button type="button" class="btn-quick" onclick="sendQuickChat('Good game', 'gg')">Good game</button>
+        <button type="button" class="btn-quick" onclick="sendQuickChat('Yaelah di Rem', 'rem')">Yaelah di Rem</button>
       </div>
       <form class="chat-form" onsubmit="sendChat(event)">
         <input type="text" class="chat-input" id="chatInput" placeholder="Chat (maks 50)..." maxlength="50" autocomplete="off" />
@@ -241,18 +243,18 @@
     </div>
     <div class="pile-wrapper" id="playedArea"><span style="opacity:0.5; font-size:0.85rem;">Meja kosong</span></div>
     <div id="remWarning" class="rem-alert" style="display:none;">
-      💥 REM AKTIF! Bisa dilawan dengan Bom: 4 of a kind (tanpa kartu tambahan) atau 5+ seri flush
+      REM AKTIF! Bisa dilawan dengan Bom: 4 of a kind atau 5+ seri flush
     </div>
   </div>
 
   <div class="hand-section">
     <div class="my-identity-bar" id="myActiveAccountBar">Akun Aktif: -</div>
     <div class="controls">
-      <button class="btn-play" id="btnPlay" onclick="playSelected()">Banting Kartu</button>
-      <button class="btn-bomb" id="btnBomb" style="display:none;" onclick="playSelected()">💥 NGEBOM (WIN!)</button>
-      <button class="btn-pass" id="btnPass" onclick="passTurn()">Pass / Lewat</button>
-      <button class="btn-mini btn-secondary" style="width:auto; margin:0;" id="btnAutoSkip" onclick="toggleAutoSkip()">⏩ Auto-Skip: OFF</button>
-      <button class="btn-mini btn-secondary" style="width:auto; margin:0;" id="btnEditHand" onclick="toggleEditHand()">✏️ Edit Susunan</button>
+      <button type="button" class="btn-play" id="btnPlay" onclick="playSelected()">Banting Kartu</button>
+      <button type="button" class="btn-bomb" id="btnBomb" style="display:none;" onclick="playSelected()">NGEBOM (WIN!)</button>
+      <button type="button" class="btn-pass" id="btnPass" onclick="passTurn()">Pass / Lewat</button>
+      <button type="button" class="btn-mini btn-secondary" style="width:auto; margin:0;" id="btnAutoSkip" onclick="toggleAutoSkip()">Auto-Skip: OFF</button>
+      <button type="button" class="btn-mini btn-secondary" style="width:auto; margin:0;" id="btnEditHand" onclick="toggleEditHand()">Edit Susunan</button>
     </div>
     <div class="my-hand" id="myHand"></div>
   </div>
@@ -266,6 +268,7 @@
     let ws = null;
     const queuedEmits = [];
     let savedCred = null;
+    let authRetryTimer = null;
 
     const socket = {
       on(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
@@ -311,7 +314,7 @@
 
     function renderOnlineCount(n) {
       const el = document.getElementById("onlinePlayersBadge");
-      if (el) el.textContent = `🟢 Players Online: ${Number(n || 0)}`;
+      if (el) el.textContent = `Players Online: ${Number(n || 0)}`;
     }
 
     function renderRankSlots(count) {
@@ -356,7 +359,7 @@
       else playTone(520, 0.14, "triangle", 0.2);
     }
 
-    function toggleSound() { soundEnabled = !soundEnabled; document.getElementById("soundToggleBtn").textContent = soundEnabled ? "🔊 ON" : "🔇 OFF"; }
+    function toggleSound() { soundEnabled = !soundEnabled; document.getElementById("soundToggleBtn").textContent = soundEnabled ? "ON" : "OFF"; }
     function toggleChat() { document.getElementById("sideChat").classList.toggle("collapsed"); }
 
     function showToast(msg, isSuccess = false) {
@@ -373,22 +376,33 @@
       authMode = mode;
       document.getElementById("tabLogin").classList.toggle("active", mode === "LOGIN");
       document.getElementById("tabReg").classList.toggle("active", mode === "REGISTER");
-      document.getElementById("authSubmitBtn").textContent = mode === "LOGIN" ? "🔓 Login Masuk" : "📝 Daftar Akun Baru";
+      document.getElementById("authSubmitBtn").textContent = mode === "LOGIN" ? "Login Masuk" : "Daftar Akun Baru";
     }
 
-    function submitAuth() {
+    function submitAuth(e) {
+      if (e) e.preventDefault();
       const username = document.getElementById("authUsername").value.trim();
       const password = document.getElementById("authPassword").value.trim();
       if (!username || !password) return showToast("Isi Username dan Password dulu!");
       savedCred = { username, password };
       localStorage.setItem("rem_auth_cred", JSON.stringify(savedCred));
+      const btn = document.getElementById("authSubmitBtn");
+      btn.disabled = true;
       socket.emit(authMode === "REGISTER" ? "registerAccount" : "loginAccount", { username, password });
+      clearTimeout(authRetryTimer);
+      authRetryTimer = setTimeout(() => {
+        if (!myProfile) {
+          btn.disabled = false;
+          showToast("Koneksi lambat / gagal respon server. Coba lagi.");
+        }
+      }, 4500);
     }
 
     function logoutAccount() {
       localStorage.removeItem("rem_auth_cred");
       savedCred = null; myProfile = null; activeRoomCode = null; currentState = null;
       document.getElementById("authPassword").value = "";
+      document.getElementById("authSubmitBtn").disabled = false;
       showMenuSection("authBox");
     }
 
@@ -403,7 +417,7 @@
 
     function updateProfileBadge() {
       if (!myProfile) return;
-      document.getElementById("myProfileDisplay").innerHTML = `👤 <b>${escapeHtml(myProfile.name)}</b> • ID: <b>${myProfile.userId}</b><br>🏆 Rank: <b>${myProfile.rankPoints ?? 0} Poin</b> • 🛡️ Kredit Skor: <b>${myProfile.creditScore ?? 100}</b>`;
+      document.getElementById("myProfileDisplay").innerHTML = `<b>${escapeHtml(myProfile.name)}</b> • ID: <b>${myProfile.userId}</b><br>Rank: <b>${myProfile.rankPoints ?? 0} Poin</b> • Kredit Skor: <b>${myProfile.creditScore ?? 100}</b>`;
     }
 
     function openLeaderboard(page = 1) { currentLbPage = page; document.getElementById("searchResultArea").innerHTML = ""; document.getElementById("searchPlayerInput").value = ""; showMenuSection("leaderboardBox"); socket.emit("getLeaderboard", { page: currentLbPage }); }
@@ -415,7 +429,7 @@
       if (!stat) return "<p>Data tidak ditemukan.</p>";
       const total = (stat.wins || 0) + (stat.losses || 0);
       const wr = total > 0 ? Math.round((stat.wins / total) * 100) : 0;
-      return `<div class="stat-card"><div><b>${escapeHtml(stat.username)}</b> <span style="color:#ffd54f;">(ID: ${stat.userId})</span></div><div class="stat-grid"><div class="stat-item"><div class="stat-val">🏆 ${stat.rankPoints ?? 0}</div><div>Poin Rank</div></div><div class="stat-item"><div class="stat-val">🛡️ ${stat.creditScore ?? 100}</div><div>Kredit Skor</div></div><div class="stat-item"><div class="stat-val" style="color:#69f0ae;">${stat.wins || 0}</div><div>Menang</div></div><div class="stat-item"><div class="stat-val" style="color:#ff8a80;">${stat.losses || 0}</div><div>Kalah</div></div></div><div style="text-align:center;margin-top:8px;color:#a5d6a7;">Win Rate: <b>${wr}%</b></div></div>`;
+      return `<div class="stat-card"><div><b>${escapeHtml(stat.username)}</b> <span style="color:#ffd54f;">(ID: ${stat.userId})</span></div><div class="stat-grid"><div class="stat-item"><div class="stat-val">${stat.rankPoints ?? 0}</div><div>Poin Rank</div></div><div class="stat-item"><div class="stat-val">${stat.creditScore ?? 100}</div><div>Kredit Skor</div></div><div class="stat-item"><div class="stat-val" style="color:#69f0ae;">${stat.wins || 0}</div><div>Menang</div></div><div class="stat-item"><div class="stat-val" style="color:#ff8a80;">${stat.losses || 0}</div><div>Kalah</div></div></div><div style="text-align:center;margin-top:8px;color:#a5d6a7;">Win Rate: <b>${wr}%</b></div></div>`;
     }
 
     function startRankMatch() { if ((myProfile?.creditScore ?? 100) < 85) return showToast("Kredit Skor minimal 85!"); renderRankSlots(1); showMenuSection("rankQueueBox"); socket.emit("joinRankQueue"); }
@@ -423,7 +437,7 @@
     function createCustomRoom() { socket.emit("createCustomRoom"); }
     function joinCustomRoom() { const code = document.getElementById("roomCodeInput").value.trim().toUpperCase(); if (!code) return showToast("Masukkan kode room!"); socket.emit("joinCustomRoom", code); }
     function requestStartRoom() { socket.emit("requestStartRoom"); }
-    function votePlayAgain() { const btn = document.getElementById("btnPlayAgain"); btn.disabled = true; btn.textContent = "⏳ Menunggu Pemain Lain..."; socket.emit("votePlayAgain"); }
+    function votePlayAgain() { const btn = document.getElementById("btnPlayAgain"); btn.disabled = true; btn.textContent = "Menunggu Pemain Lain..."; socket.emit("votePlayAgain"); }
 
     function goToMainMenuImmediate() {
       clearTimeout(autoSkipTimer); activeRoomCode = null; selectedIds.clear(); customHandOrder = []; currentState = null;
@@ -459,8 +473,8 @@
 
     function playSelected() { if (!selectedIds.size) return showToast("Pilih kartu dulu!"); playTone(480, 0.12, "triangle", 0.25); socket.emit("playCards", { cardIds: [...selectedIds] }); selectedIds.clear(); }
     function passTurn() { playSfx("PASS"); socket.emit("passTurn"); }
-    function toggleAutoSkip() { autoSkipEnabled = !autoSkipEnabled; const btn = document.getElementById("btnAutoSkip"); btn.textContent = autoSkipEnabled ? "⏩ Auto-Skip: ON" : "⏩ Auto-Skip: OFF"; btn.classList.toggle("btn-autoskip-on", autoSkipEnabled); }
-    function toggleEditHand() { isEditHandMode = !isEditHandMode; swapSourceCardId = null; const btn = document.getElementById("btnEditHand"); btn.textContent = isEditHandMode ? "✅ Selesai Edit" : "✏️ Edit Susunan"; btn.classList.toggle("btn-edit-on", isEditHandMode); document.getElementById("myHand").classList.toggle("edit-active", isEditHandMode); renderHand(); }
+    function toggleAutoSkip() { autoSkipEnabled = !autoSkipEnabled; const btn = document.getElementById("btnAutoSkip"); btn.textContent = autoSkipEnabled ? "Auto-Skip: ON" : "Auto-Skip: OFF"; btn.classList.toggle("btn-autoskip-on", autoSkipEnabled); }
+    function toggleEditHand() { isEditHandMode = !isEditHandMode; swapSourceCardId = null; const btn = document.getElementById("btnEditHand"); btn.textContent = isEditHandMode ? "Selesai Edit" : "Edit Susunan"; btn.classList.toggle("btn-edit-on", isEditHandMode); document.getElementById("myHand").classList.toggle("edit-active", isEditHandMode); renderHand(); }
 
     function sendQuickChat(text, quickKey) {
       if (!activeRoomCode) return;
@@ -504,28 +518,34 @@
 
     function applyEndPayload(d) {
       document.getElementById("endOverlay").style.display = "flex";
-      document.getElementById("winTitle").textContent = d.winnerName === "TIDAK ADA" ? "🏆 TIDAK ADA MENANG!" : `🏆 ${d.winnerName} MENANG!`;
+      document.getElementById("winTitle").textContent = d.winnerName === "TIDAK ADA" ? "TIDAK ADA MENANG!" : `${d.winnerName} MENANG!`;
       document.getElementById("winReason").textContent = d.reason || "";
       document.getElementById("summaryBody").innerHTML = (d.summary || []).map(s => `<tr><td>${escapeHtml(s.name)} (${s.userId})</td><td>${s.remaining}</td><td>${s.highestCard}</td><td>${s.deltaText}</td></tr>`).join("");
       document.getElementById("playAgainStatusText").textContent = `Play Again: ${d.votesCount ?? 0} / ${d.totalPlayers ?? 4} Pemain Setuju`;
       document.getElementById("playAgainNamesText").textContent = (d.votedNames && d.votedNames.length) ? `Setuju: ${d.votedNames.join(", ")}` : "Belum ada yang setuju";
-      const btn = document.getElementById("btnPlayAgain"); btn.disabled = false; btn.textContent = "🔄 Play Again (Setuju)";
+      const btn = document.getElementById("btnPlayAgain"); btn.disabled = false; btn.textContent = "Play Again (Setuju)";
     }
 
     socket.on("presenceUpdate", ({ online }) => renderOnlineCount(online));
     socket.on("rankQueueUpdate", ({ count }) => renderRankSlots(count));
     socket.on("sfxEvent", ({ type, by }) => playSfx(type, by));
-    socket.on("authSuccess", ({ profile, activeRoomCode: rCode }) => { myProfile = profile; activeRoomCode = rCode; updateProfileBadge(); document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${profile.name} (${profile.userId})`; if (!rCode) showMenuSection("mainMenuBox"); });
-    socket.on("authError", m => showToast(m));
+    socket.on("authSuccess", ({ profile, activeRoomCode: rCode }) => {
+      clearTimeout(authRetryTimer);
+      myProfile = profile; activeRoomCode = rCode; updateProfileBadge();
+      document.getElementById("authSubmitBtn").disabled = false;
+      document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${profile.name} (${profile.userId})`;
+      if (!rCode) showMenuSection("mainMenuBox");
+    });
+    socket.on("authError", m => { clearTimeout(authRetryTimer); document.getElementById("authSubmitBtn").disabled = false; showToast(m); });
     socket.on("forceLogout", () => { if (localStorage.getItem("rem_auth_cred")) location.reload(); });
     socket.on("roomCreated", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
     socket.on("roomJoined", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
-    socket.on("lobbyUpdate", d => { document.getElementById("displayRoomCode").textContent = d.roomCode; document.getElementById("waitStatus").textContent = `Pemain (${d.players.length}/4)`; document.getElementById("playerList").innerHTML = d.players.map(p => `<li><span>${escapeHtml(p.name)}</span><span>${p.userId === d.hostUserId ? "👑" : "Siap"}</span></li>`).join(""); document.getElementById("startRoomBtn").style.display = d.hostUserId === myProfile?.userId ? "block" : "none"; });
+    socket.on("lobbyUpdate", d => { document.getElementById("displayRoomCode").textContent = d.roomCode; document.getElementById("waitStatus").textContent = `Pemain (${d.players.length}/4)`; document.getElementById("playerList").innerHTML = d.players.map(p => `<li><span>${escapeHtml(p.name)}</span><span>${p.userId === d.hostUserId ? "Host" : "Siap"}</span></li>`).join(""); document.getElementById("startRoomBtn").style.display = d.hostUserId === myProfile?.userId ? "block" : "none"; });
     socket.on("gameState", st => {
       currentState = st; activeRoomCode = st.roomCode; turnDeadline = st.turnDeadline || Date.now() + 15000;
       document.getElementById("menuOverlay").style.display = "none"; document.getElementById("endOverlay").style.display = "none"; document.getElementById("endBanner3s").style.display = "none";
       document.getElementById("roomInfoBadge").textContent = `Room: ${st.roomCode}`;
-      document.getElementById("turnBannerText").textContent = st.turnUserId === st.myUserId ? "🔥 Giliranmu!" : `⏳ Giliran ${st.turnName}`;
+      document.getElementById("turnBannerText").textContent = st.turnUserId === st.myUserId ? "Giliranmu!" : `Giliran ${st.turnName}`;
       document.getElementById("remWarning").style.display = st.remActive ? "block" : "none";
       document.getElementById("opponentsBar").innerHTML = (st.playersInfo || []).filter(p => p.userId !== st.myUserId).map(p => `<div class="opponent ${p.isTurn ? "active-turn" : ""}">${escapeHtml(p.name)}<div class="opp-cards">${p.cardCount}</div></div>`).join("");
       const top = (st.tablePile || []).slice(-1)[0];
@@ -541,7 +561,7 @@
     socket.on("searchPlayerResult", p => { document.getElementById("searchResultArea").innerHTML = renderStatCardHtml(p); });
     socket.on("myStatsData", p => { document.getElementById("myStatsContent").innerHTML = renderStatCardHtml(p); });
     socket.on("playAgainUpdate", ({ votesCount, totalPlayers, votedNames }) => { document.getElementById("playAgainStatusText").textContent = `Play Again: ${votesCount} / ${totalPlayers} Pemain Setuju`; document.getElementById("playAgainNamesText").textContent = (votedNames && votedNames.length) ? `Setuju: ${votedNames.join(", ")}` : "Belum ada yang setuju"; });
-    socket.on("gameEndedDelayed", d => { document.getElementById("bannerTitle").textContent = d.isBom ? `💥 KENA BOM! ${d.winnerName} MENANG!` : `🏆 ${d.winnerName} MENANG!`; document.getElementById("bannerSub").textContent = d.reason || ""; document.getElementById("endBanner3s").style.display = "flex"; setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000); });
+    socket.on("gameEndedDelayed", d => { document.getElementById("bannerTitle").textContent = d.isBom ? `KENA BOM! ${d.winnerName} MENANG!` : `${d.winnerName} MENANG!`; document.getElementById("bannerSub").textContent = d.reason || ""; document.getElementById("endBanner3s").style.display = "flex"; setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000); });
     socket.on("gameEnded", applyEndPayload);
 
     setInterval(() => {
@@ -556,7 +576,7 @@
 
     function showNetworkLoading(show) {
       let el = document.getElementById("netLoadingOverlay");
-      if (!el) { el = document.createElement("div"); el.id = "netLoadingOverlay"; el.className = "overlay"; el.innerHTML = '<div class="box"><h2>Loading network...</h2><p>Menyesuaikan koneksi jaringan...</p></div>'; document.body.appendChild(el); }
+      if (!el) { el = document.createElement("div"); el.id = "netLoadingOverlay"; el.className = "overlay"; el.style.zIndex = "220"; el.innerHTML = '<div class="box"><h2>Loading network...</h2><p>Menyesuaikan koneksi jaringan...</p></div>'; document.body.appendChild(el); }
       el.style.display = show ? "flex" : "none";
     }
     function markOfflineBeacon() { if (!myProfile?.name) return; navigator.sendBeacon("/api/session/offline", new Blob([JSON.stringify({ username: myProfile.name, sid })], { type: "application/json" })); }
@@ -568,7 +588,10 @@
     navigator.connection?.addEventListener("change", () => { netReloadPending = true; showNetworkLoading(true); setTimeout(() => { if (navigator.onLine) location.reload(); }, 600); });
 
     window.addEventListener("load", () => {
-      try { savedCred = JSON.parse(localStorage.getItem("rem_auth_cred") || "null"); } catch {}
+      try {
+        savedCred = JSON.parse(localStorage.getItem("rem_auth_cred") || "null");
+        if (savedCred?.username) document.getElementById("authUsername").value = savedCred.username;
+      } catch {}
       bindWS();
     });
   </script>
