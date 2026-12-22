@@ -1,12 +1,11 @@
-function firestoreBase(env) {
-  const projectId = env?.FIREBASE_PROJECT_ID;
-  if (!projectId) throw new Error("Missing FIREBASE_PROJECT_ID binding");
-  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
-}
-
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.22-delete-fix-v4";
+const BUILD_VER = "2026.12.22-env-cache-v5";
+
+function firestoreBase(env) {
+  const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+}
 
 const YUKI_HTML = `<!DOCTYPE html>
 <html lang="id">
@@ -39,7 +38,7 @@ const YUKI_HTML = `<!DOCTYPE html>
   <div id="msg"></div>
   <div class="wrap">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-      <div><h1>YUKI ADMIN</h1><p>Konfigurasi akun terdaftar Firestore • panturaremi.my.id/yuki</p></div>
+      <div><h1>YUKI ADMIN</h1><p>Konfigurasi akun terdaftar • panturaremi.my.id/yuki</p></div>
       <button class="btn-del" id="logoutBtn" style="display:none" onclick="logout()">Logout</button>
     </div>
     <div class="card" id="loginCard" style="max-width:400px;margin:28px auto;">
@@ -96,7 +95,7 @@ const YUKI_HTML = `<!DOCTYPE html>
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) return notify(d.error || "Gagal update kredensial", true);
       np.value = "";
-      notify(d.firestoreSynced === false ? "Tersimpan di DO (cek rules Firestore)" : "Kredensial admin diperbarui");
+      notify(d.firestoreSynced === false ? "Tersimpan di DO (cek rules)" : "Kredensial admin diperbarui");
     }
     async function loadPlayers() {
       const r = await fetch("/api/admin/players", { headers:{ Authorization:"Bearer "+token } });
@@ -206,6 +205,8 @@ export class RemRoomDO {
     this.rooms = new Map();
     this.adminCreds = null;
     this.loaded = false;
+    this.playersCache = null;
+    this.playersCacheAt = 0;
   }
 
   norm(v) { return String(v || "").trim().toLowerCase(); }
@@ -222,6 +223,11 @@ export class RemRoomDO {
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  invalidatePlayersCache() {
+    this.playersCache = null;
+    this.playersCacheAt = 0;
+  }
+
   async ensureLoaded() {
     if (this.loaded) return;
     for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
@@ -230,7 +236,7 @@ export class RemRoomDO {
     let creds = await this.state.storage.get("adminCreds");
     if (!creds) {
       try {
-        const res = await fetch(`${FIRESTORE_BASE}/admin_config/yuki`);
+        const res = await fetch(`${firestoreBase(this.env)}/admin_config/yuki`);
         if (res.ok) {
           const f = (await res.json()).fields || {};
           if (f.username?.stringValue && f.passHash?.stringValue) {
@@ -251,7 +257,7 @@ export class RemRoomDO {
   async saveAdminToFirestore(creds) {
     try {
       const q = "updateMask.fieldPaths=username&updateMask.fieldPaths=passHash&updateMask.fieldPaths=updatedAt";
-      const res = await fetch(`${FIRESTORE_BASE}/admin_config/yuki?${q}`, {
+      const res = await fetch(`${firestoreBase(this.env)}/admin_config/yuki?${q}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -348,10 +354,14 @@ export class RemRoomDO {
     }
   }
 
-  async fsGetPlayers() {
-    const res = await fetch(`${FIRESTORE_BASE}/players?pageSize=200`);
+  async fsGetPlayers(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && this.playersCache && now - this.playersCacheAt < 5000) {
+      return this.playersCache;
+    }
+    const res = await fetch(`${firestoreBase(this.env)}/players?pageSize=200`);
     const data = await res.json().catch(() => ({}));
-    return (data.documents || []).map((doc) => {
+    const list = (data.documents || []).map((doc) => {
       const docId = doc.name.split("/").pop();
       const f = doc.fields || {};
       return {
@@ -365,10 +375,13 @@ export class RemRoomDO {
         losses: Number(f.losses?.integerValue ?? 0),
       };
     });
+    this.playersCache = list;
+    this.playersCacheAt = now;
+    return list;
   }
 
   async fsCreatePlayer(p) {
-    const res = await fetch(`${FIRESTORE_BASE}/players?documentId=${encodeURIComponent(p.userId)}`, {
+    const res = await fetch(`${firestoreBase(this.env)}/players?documentId=${encodeURIComponent(p.userId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -383,21 +396,23 @@ export class RemRoomDO {
         },
       }),
     });
+    if (res.ok) this.invalidatePlayersCache();
     return res.ok;
   }
 
   async fsPatchPlayer(docId, fields, mask) {
     const q = mask.map((m) => `updateMask.fieldPaths=${encodeURIComponent(m)}`).join("&");
-    const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(docId)}?${q}`, {
+    const res = await fetch(`${firestoreBase(this.env)}/players/${encodeURIComponent(docId)}?${q}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fields }),
     });
+    if (res.ok) this.invalidatePlayersCache();
     return res.ok;
   }
 
   async fsDeletePlayerDocs({ userId, docId, username }) {
-    const players = await this.fsGetPlayers();
+    const players = await this.fsGetPlayers(true);
     const targetKey = this.norm(username);
     const targets = new Set();
 
@@ -409,19 +424,20 @@ export class RemRoomDO {
       }
     }
 
-    if (targets.size === 0) return { ok: false, error: "Akun tidak ditemukan di Firestore" };
+    if (targets.size === 0) return { ok: false, error: "Akun tidak ditemukan" };
 
     let deletedAny = false;
-    let lastError = "Gagal menghapus dokumen Firestore";
+    let lastError = "Gagal menghapus dokumen";
     for (const id of targets) {
-      const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const res = await fetch(`${firestoreBase(this.env)}/players/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (res.ok) {
         deletedAny = true;
       } else if (res.status !== 404) {
         const body = await res.text().catch(() => "");
-        lastError = `Firestore DELETE ${res.status}: ${body || "ditolak"}`;
+        lastError = `DELETE ${res.status}: ${body || "ditolak"}`;
       }
     }
+    if (deletedAny) this.invalidatePlayersCache();
     return deletedAny ? { ok: true } : { ok: false, error: lastError };
   }
 
@@ -508,7 +524,7 @@ export class RemRoomDO {
 
     if (url.pathname === "/api/admin/players" && request.method === "GET") {
       if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
-      const players = (await this.fsGetPlayers()).map((p) => ({ ...p, online: this.isUserOnline(this.norm(p.username)) }));
+      const players = (await this.fsGetPlayers(true)).map((p) => ({ ...p, online: this.isUserOnline(this.norm(p.username)) }));
       return Response.json({ ok: true, players }, { headers: cors });
     }
 
@@ -779,6 +795,10 @@ export class RemRoomDO {
           if (!(await this.fsCreatePlayer(acc))) return this.sendSocket(ws, { event: "authError", data: "Gagal menyimpan akun." });
         } else {
           acc = players.find((x) => this.norm(x.username) === key && x.passHash === hash);
+          if (!acc) {
+            const fresh = await this.fsGetPlayers(true);
+            acc = fresh.find((x) => this.norm(x.username) === key && x.passHash === hash);
+          }
           if (!acc) return this.sendSocket(ws, { event: "authError", data: "Username atau password salah." });
         }
         const prev = this.sessions.get(key);
