@@ -1,340 +1,223 @@
-const SUITS = ['♦', '♣', '♥', '♠'];
-const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
-
-function makeDeck() {
-  const deck = [];
-  SUITS.forEach((suit, s) => {
-    RANKS.forEach((rank, r) => {
-      deck.push({ id: `${rank}${suit}`, rank, suit, s, r });
-    });
-  });
-  for (let i = deck.length - 1; i > 0; i--) {
-    const bytes = new Uint32Array(1);
-    crypto.getRandomValues(bytes);
-    const j = bytes[0] % (i + 1);
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
-}
-
-function jsonResponse(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    }
-  });
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === 'OPTIONS') {
-      return new Response(null, {
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type'
-        }
-      });
-    }
+    const id = env.ROOM_DO.idFromName("global");
+    const stub = env.ROOM_DO.get(id);
 
-    if (url.pathname === '/api/room/create' && request.method === 'POST') {
-      const code = Math.random().toString(36).substring(2, 6).toUpperCase();
-      const id = env.REM_ROOMS.idFromName(`room:${code}`);
-      const stub = env.REM_ROOMS.get(id);
-      await stub.fetch('https://do/init', {
-        method: 'POST',
-        body: JSON.stringify({ code, mode: 'CUSTOM' })
-      });
-      return jsonResponse({ code });
-    }
-
-    if (url.pathname === '/api/rank/match' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      const id = env.REM_ROOMS.idFromName('matchmaker');
-      const stub = env.REM_ROOMS.get(id);
-      const res = await stub.fetch('https://do/queue', {
-        method: 'POST',
-        body: JSON.stringify(body)
-      });
-      return jsonResponse(await res.json());
-    }
-
-    if (url.pathname === '/ws') {
-      const code = (url.searchParams.get('room') || '').trim().toUpperCase();
-      if (!code) return new Response('Missing room', { status: 400 });
-      const id = env.REM_ROOMS.idFromName(`room:${code}`);
-      const stub = env.REM_ROOMS.get(id);
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws")) {
       return stub.fetch(request);
     }
-
-    return new Response('Pantura Remi DO Worker OK', { status: 200 });
-  }
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+    return new Response("Pantura Remi DO Worker OK");
+  },
 };
 
-export class RemRoomDO {
+export class RoomDO {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    this.sockets = new Map(); // ws -> { userId, name }
-    this.queue = [];
-    this.room = null;
-  }
-
-  async ensureLoaded() {
-    if (this.room === null) {
-      this.room = (await this.state.storage.get('room')) || null;
-    }
-    if (this.queue.length === 0) {
-      this.queue = (await this.state.storage.get('queue')) || [];
-    }
-  }
-
-  async saveRoom() {
-    await this.state.storage.put('room', this.room);
-  }
-
-  broadcast(payload) {
-    const raw = JSON.stringify(payload);
-    for (const [ws] of this.sockets.entries()) {
-      try { ws.send(raw); } catch {}
-    }
-  }
-
-  broadcastGameState() {
-    if (!this.room) return;
-    const turnPlayer = this.room.players[this.room.turnIdx];
-    for (const [ws, meta] of this.sockets.entries()) {
-      const me = this.room.players.find(p => p.userId === meta.userId);
-      const stateMsg = {
-        type: 'gameState',
-        roomCode: this.room.code,
-        mode: this.room.mode,
-        started: this.room.started,
-        myUserId: meta.userId,
-        myHand: me ? me.hand : [],
-        turnUserId: turnPlayer?.userId,
-        turnName: turnPlayer?.name,
-        turnDeadline: this.room.turnDeadline,
-        tablePile: this.room.pile,
-        logs: this.room.logs,
-        playersInfo: this.room.players.map(p => ({
-          userId: p.userId,
-          name: p.name,
-          cardCount: p.hand.length,
-          isTurn: turnPlayer?.userId === p.userId
-        }))
-      };
-      try { ws.send(JSON.stringify(stateMsg)); } catch {}
-    }
-  }
-
-  broadcastLobby() {
-    if (!this.room) return;
-    this.broadcast({
-      type: 'lobbyUpdate',
-      roomCode: this.room.code,
-      hostUserId: this.room.hostUserId,
-      players: this.room.players.map(p => ({ userId: p.userId, name: p.name }))
-    });
-  }
-
-  startMatch() {
-    const deck = makeDeck();
-    this.room.players.forEach((p, idx) => {
-      p.hand = deck.slice(idx * 13, (idx + 1) * 13);
-    });
-    this.room.started = true;
-    const starter = this.room.players.findIndex(p => p.hand.some(c => c.id === '3♦'));
-    this.room.turnIdx = starter >= 0 ? starter : 0;
-    this.room.pile = [];
-    this.room.logs = [`Ronde dimulai. ${this.room.players[this.room.turnIdx].name} pegang 3♦.`];
-    this.room.turnDeadline = Date.now() + 15000;
-    this.state.storage.setAlarm(this.room.turnDeadline);
-    this.saveRoom();
-    this.broadcastGameState();
-  }
-
-  async alarm() {
-    await this.ensureLoaded();
-    if (!this.room || !this.room.started || !this.room.players.length) return;
-    const current = this.room.players[this.room.turnIdx];
-    this.room.logs.unshift(`⏰ Waktu habis! ${current.name} otomatis Pass.`);
-    this.room.logs = this.room.logs.slice(0, 8);
-    this.room.turnIdx = (this.room.turnIdx + 1) % this.room.players.length;
-    this.room.turnDeadline = Date.now() + 15000;
-    await this.state.storage.setAlarm(this.room.turnDeadline);
-    await this.saveRoom();
-    this.broadcastGameState();
+    this.sessions = new Map();       // username -> { sessionId, ws, roomCode, lastSeen }
+    this.wsToUser = new Map();       // ws -> { username, sessionId, roomCode, isReplaced }
+    this.queue = new Map();          // username -> { username, sessionId, joinedAt }
+    this.rooms = new Map();          // roomCode -> { code, players: [], started: false, state: {} }
   }
 
   async fetch(request) {
-    await this.ensureLoaded();
     const url = new URL(request.url);
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    };
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
 
-    if (url.pathname === '/init' && request.method === 'POST') {
-      const { code, mode } = await request.json();
-      if (!this.room) {
-        this.room = {
-          code,
-          mode: mode || 'CUSTOM',
-          hostUserId: null,
-          started: false,
-          players: [],
-          pile: [],
-          logs: [],
-          turnIdx: 0,
-          turnDeadline: 0
-        };
-        await this.saveRoom();
+    if (url.pathname === "/api/session/login" && request.method === "POST") {
+      const { username, sessionId } = await request.json();
+      const prev = this.sessions.get(username);
+      if (prev && prev.ws && prev.ws.readyState === 1) {
+        this.wsToUser.set(prev.ws, { ...this.wsToUser.get(prev.ws), isReplaced: true });
+        prev.ws.send(JSON.stringify({ type: "SESSION_REPLACED", message: "Akun login di perangkat lain." }));
+        prev.ws.close(4001, "SESSION_REPLACED");
       }
-      return new Response('OK');
+      const activeRoomCode = prev?.roomCode || this.findUserRoom(username) || null;
+      this.sessions.set(username, {
+        sessionId,
+        ws: prev?.ws || null,
+        roomCode: activeRoomCode,
+        lastSeen: Date.now(),
+      });
+      this.broadcastPresence();
+      return Response.json({ ok: true, activeRoomCode }, { headers: cors });
     }
 
-    if (url.pathname === '/queue' && request.method === 'POST') {
-      const player = await request.json();
-      this.queue = this.queue.filter(q => q.userId !== player.userId);
-      this.queue.push({ userId: player.userId, name: player.username });
-      if (this.queue.length >= 4) {
-        const matched = this.queue.splice(0, 4);
-        await this.state.storage.put('queue', this.queue);
-        const code = 'RNK-' + Math.random().toString(36).substring(2, 5).toUpperCase();
-        const roomId = this.env.REM_ROOMS.idFromName(`room:${code}`);
-        const stub = this.env.REM_ROOMS.get(roomId);
-        await stub.fetch('https://do/seed-rank', {
-          method: 'POST',
-          body: JSON.stringify({ code, players: matched })
-        });
-        return new Response(JSON.stringify({ matched: true, code }));
+    if (url.pathname === "/api/session/logout" && request.method === "POST") {
+      const { username, sessionId } = await request.json();
+      const cur = this.sessions.get(username);
+      if (cur && cur.sessionId === sessionId) {
+        this.queue.delete(username);
+        this.sessions.delete(username);
+        this.broadcastQueue();
+        this.broadcastPresence();
       }
-      await this.state.storage.put('queue', this.queue);
-      return new Response(JSON.stringify({ matched: false, count: this.queue.length }));
+      return Response.json({ ok: true }, { headers: cors });
     }
 
-    if (url.pathname === '/seed-rank' && request.method === 'POST') {
-      const { code, players } = await request.json();
-      this.room = {
-        code,
-        mode: 'RANK',
-        hostUserId: players[0].userId,
-        started: false,
-        players: players.map(p => ({ userId: p.userId, name: p.name, hand: [] })),
-        pile: [],
-        logs: [],
-        turnIdx: 0,
-        turnDeadline: 0
-      };
-      this.startMatch();
-      return new Response('OK');
+    if (url.pathname === "/api/presence") {
+      this.pruneStale();
+      return Response.json({ online: this.sessions.size, queue: Array.from(this.queue.values()) }, { headers: cors });
     }
 
-    if (request.headers.get('Upgrade') !== 'websocket') {
-      return new Response('Expected WebSocket', { status: 426 });
-    }
-
-    const userId = url.searchParams.get('userId') || crypto.randomUUID().slice(0, 6);
-    const name = (url.searchParams.get('name') || 'Pemain').slice(0, 14);
-    const code = (url.searchParams.get('room') || '').toUpperCase();
-
-    if (!this.room) {
-      this.room = {
-        code,
-        mode: code.startsWith('RNK-') ? 'RANK' : 'CUSTOM',
-        hostUserId: userId,
-        started: false,
-        players: [],
-        pile: [],
-        logs: [],
-        turnIdx: 0,
-        turnDeadline: 0
-      };
-    }
-
-    if (!this.room.players.some(p => p.userId === userId)) {
-      if (this.room.players.length >= 4) {
-        return new Response('Room penuh', { status: 403 });
+    if (url.pathname === "/ws") {
+      if (request.headers.get("Upgrade") !== "websocket") {
+        return new Response("Expected WebSocket", { status: 426 });
       }
-      this.room.players.push({ userId, name, hand: [] });
-      if (!this.room.hostUserId) this.room.hostUserId = userId;
-      await this.saveRoom();
+      const username = url.searchParams.get("user") || "";
+      const sessionId = url.searchParams.get("sid") || "";
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.handleSocket(server, username, sessionId);
+      return new Response(null, { status: 101, webSocket: client });
     }
 
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
-    server.accept();
-    this.sockets.set(server, { userId, name });
+    return new Response("Not found", { status: 404, headers: cors });
+  }
 
-    if (this.room.started) {
-      this.broadcastGameState();
-    } else {
-      this.broadcastLobby();
+  handleSocket(ws, username, sessionId) {
+    ws.accept();
+    const cur = this.sessions.get(username);
+    if (!cur || cur.sessionId !== sessionId) {
+      ws.send(JSON.stringify({ type: "SESSION_REPLACED" }));
+      ws.close(4001, "INVALID_SESSION");
+      return;
     }
 
-    server.addEventListener('message', async (ev) => {
+    if (cur.ws && cur.ws !== ws && cur.ws.readyState === 1) {
+      this.wsToUser.set(cur.ws, { ...this.wsToUser.get(cur.ws), isReplaced: true });
+      cur.ws.send(JSON.stringify({ type: "SESSION_REPLACED" }));
+      cur.ws.close(4001, "SESSION_REPLACED");
+    }
+
+    cur.ws = ws;
+    cur.lastSeen = Date.now();
+    this.wsToUser.set(ws, { username, sessionId, roomCode: cur.roomCode, isReplaced: false });
+
+    if (cur.roomCode && this.rooms.has(cur.roomCode)) {
+      const room = this.rooms.get(cur.roomCode);
+      ws.send(JSON.stringify({ type: "RESUME_MATCH", room }));
+    }
+
+    this.broadcastPresence();
+    this.broadcastQueue();
+
+    ws.addEventListener("message", (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
-
-      if (msg.type === 'chat') {
-        const text = String(msg.text || '').trim().slice(0, 120);
-        if (text) this.broadcast({ type: 'chat', name, text });
+      const meta = this.wsToUser.get(ws);
+      const latest = this.sessions.get(username);
+      if (!meta || !latest || latest.sessionId !== meta.sessionId) {
+        ws.send(JSON.stringify({ type: "SESSION_REPLACED" }));
         return;
       }
+      latest.lastSeen = Date.now();
 
-      if (msg.type === 'start') {
-        if (!this.room.started && this.room.players.length === 4 && this.room.hostUserId === userId) {
-          this.startMatch();
+      if (msg.type === "QUEUE_JOIN") {
+        this.queue.set(username, { username, sessionId, joinedAt: Date.now() });
+        this.maybeStartMatch();
+        this.broadcastQueue();
+      } else if (msg.type === "QUEUE_CANCEL") {
+        this.queue.delete(username);
+        this.broadcastQueue();
+      } else if (msg.type === "ROOM_CREATE" || msg.type === "ROOM_JOIN") {
+        const code = (msg.roomCode || Math.random().toString(36).slice(2, 7)).toUpperCase();
+        const room = this.rooms.get(code) || { code, players: [], started: true, state: {} };
+        if (!room.players.includes(username)) room.players.push(username);
+        this.rooms.set(code, room);
+        latest.roomCode = code;
+        this.broadcastRoom(room);
+      } else if (msg.type === "GAME_ACTION") {
+        const code = latest.roomCode;
+        if (code && this.rooms.has(code)) {
+          const room = this.rooms.get(code);
+          room.state = { ...room.state, ...msg.payload, updatedAt: Date.now() };
+          this.broadcastRoom(room);
         }
-        return;
-      }
-
-      if (msg.type === 'pass') {
-        if (!this.room.started) return;
-        const idx = this.room.players.findIndex(p => p.userId === userId);
-        if (idx !== this.room.turnIdx) return;
-        this.room.logs.unshift(`${name} Pass.`);
-        this.room.logs = this.room.logs.slice(0, 8);
-        this.room.turnIdx = (this.room.turnIdx + 1) % this.room.players.length;
-        this.room.turnDeadline = Date.now() + 15000;
-        await this.state.storage.setAlarm(this.room.turnDeadline);
-        await this.saveRoom();
-        this.broadcastGameState();
-        return;
-      }
-
-      if (msg.type === 'play') {
-        if (!this.room.started) return;
-        const idx = this.room.players.findIndex(p => p.userId === userId);
-        if (idx !== this.room.turnIdx) return;
-        const player = this.room.players[idx];
-        const ids = Array.isArray(msg.cardIds) ? msg.cardIds : [];
-        const cards = player.hand.filter(c => ids.includes(c.id));
-        if (!cards.length) return;
-        player.hand = player.hand.filter(c => !ids.includes(c.id));
-        this.room.pile.push({ cards });
-        this.room.logs.unshift(`${name} buang ${cards.map(c => c.id).join(' ')}`);
-        if (!player.hand.length) {
-          this.room.started = false;
-          this.room.logs.unshift(`🏆 ${name} MENANG!`);
-          await this.state.storage.deleteAlarm();
-        } else {
-          this.room.turnIdx = (this.room.turnIdx + 1) % this.room.players.length;
-          this.room.turnDeadline = Date.now() + 15000;
-          await this.state.storage.setAlarm(this.room.turnDeadline);
+      } else if (msg.type === "MATCH_FINISH") {
+        const code = latest.roomCode;
+        if (code && this.rooms.has(code)) {
+          for (const p of this.rooms.get(code).players) {
+            const s = this.sessions.get(p);
+            if (s) s.roomCode = null;
+          }
+          this.rooms.delete(code);
+          ws.send(JSON.stringify({ type: "MATCH_FINISHED" }));
         }
-        this.room.logs = this.room.logs.slice(0, 8);
-        await this.saveRoom();
-        this.broadcastGameState();
       }
     });
 
-    server.addEventListener('close', () => {
-      this.sockets.delete(server);
+    ws.addEventListener("close", () => {
+      const meta = this.wsToUser.get(ws);
+      this.wsToUser.delete(ws);
+      if (!meta || meta.isReplaced) return; // Jangan hapus queue/room saat kena kick login baru
+      const latest = this.sessions.get(meta.username);
+      if (latest && latest.ws === ws) latest.ws = null;
+      this.broadcastPresence();
     });
-
-    return new Response(null, { status: 101, webSocket: client });
   }
-};
+
+  maybeStartMatch() {
+    if (this.queue.size < 4) return;
+    const entries = Array.from(this.queue.values()).slice(0, 4);
+    const code = "RNK" + Math.floor(1000 + Math.random() * 9000);
+    const players = entries.map((e) => e.username);
+    const room = { code, players, started: true, state: { turn: players[0] } };
+    this.rooms.set(code, room);
+    for (const p of players) {
+      this.queue.delete(p);
+      const s = this.sessions.get(p);
+      if (s) s.roomCode = code;
+    }
+    this.broadcastRoom(room);
+  }
+
+  findUserRoom(username) {
+    for (const [code, room] of this.rooms.entries()) {
+      if (room.players.includes(username)) return code;
+    }
+    return null;
+  }
+
+  pruneStale() {
+    const now = Date.now();
+    for (const [user, s] of this.sessions.entries()) {
+      if ((!s.ws || s.ws.readyState !== 1) && now - s.lastSeen > 120000 && !s.roomCode) {
+        this.sessions.delete(user);
+        this.queue.delete(user);
+      }
+    }
+  }
+
+  broadcastPresence() {
+    const payload = JSON.stringify({ type: "PRESENCE", online: this.sessions.size });
+    for (const s of this.sessions.values()) {
+      if (s.ws && s.ws.readyState === 1) s.ws.send(payload);
+    }
+  }
+
+  broadcastQueue() {
+    const players = Array.from(this.queue.values()).map((q) => q.username);
+    const payload = JSON.stringify({ type: "QUEUE_UPDATE", count: players.length, players });
+    for (const s of this.sessions.values()) {
+      if (s.ws && s.ws.readyState === 1) s.ws.send(payload);
+    }
+  }
+
+  broadcastRoom(room) {
+    const payload = JSON.stringify({ type: "ROOM_SYNC", room });
+    for (const p of room.players) {
+      const s = this.sessions.get(p);
+      if (s && s.ws && s.ws.readyState === 1) s.ws.send(payload);
+    }
+  }
+}
