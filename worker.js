@@ -405,7 +405,7 @@ const GAME_HTML = `<!DOCTYPE html>
     const SID_KEY = "rem_sid";
     const VER_KEY = "rem_build_ver";
     const sid = sessionStorage.getItem(SID_KEY) || (sessionStorage.setItem(SID_KEY, crypto.randomUUID ? crypto.randomUUID() : \`\${Date.now()}-\${Math.random().toString(36).slice(2)}\`), sessionStorage.getItem(SID_KEY));
-    const wsUrl = \`\${location.protocol === "https:" ? "wss://" : "ws://\"}\${location.host}/ws?sid=\${encodeURIComponent(sid)}\`;
+    const wsUrl = \`\${location.protocol === "https:" ? "wss://" : "ws://"}\${location.host}/ws?sid=\${encodeURIComponent(sid)}\`;
     const listeners = new Map();
     let ws = null;
     const queuedEmits = [];
