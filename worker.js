@@ -253,18 +253,12 @@ export class RemRoomDO {
   async scheduleNextAlarm() {
     let nextTs = null;
     for (const room of this.rooms.values()) {
-      if (room.started && room.turnDeadline) {
-        nextTs = nextTs === null ? room.turnDeadline : Math.min(nextTs, room.turnDeadline);
-      }
+      if (room.started && room.turnDeadline) nextTs = nextTs === null ? room.turnDeadline : Math.min(nextTs, room.turnDeadline);
       if (room.disconnectDeadlines) {
-        for (const ts of Object.values(room.disconnectDeadlines)) {
-          nextTs = nextTs === null ? ts : Math.min(nextTs, ts);
-        }
+        for (const ts of Object.values(room.disconnectDeadlines)) nextTs = nextTs === null ? ts : Math.min(nextTs, ts);
       }
     }
-    if (nextTs !== null) {
-      await this.state.storage.setAlarm(Math.max(Date.now() + 300, nextTs));
-    }
+    if (nextTs !== null) await this.state.storage.setAlarm(Math.max(Date.now() + 300, nextTs));
   }
 
   async alarm() {
@@ -292,7 +286,8 @@ export class RemRoomDO {
       if (room.turnDeadline && now >= room.turnDeadline) {
         const active = room.players[room.turnIdx];
         if (!active) continue;
-        if (room.lastPlay && !room.requireThreeDiamond) {
+        const isRemTurn = !!(room.remActive && room.remHolderKey === active.key);
+        if (room.lastPlay && !room.requireThreeDiamond && !isRemTurn) {
           await this.applyPass(room, active, true);
         } else {
           const hand = room.hands[active.key] || [];
@@ -300,19 +295,13 @@ export class RemRoomDO {
             ? [hand.find((c) => c.id === "3♦") || hand[0]].filter(Boolean)
             : [hand[0]].filter(Boolean);
           if (picked.length) await this.applyPlay(room, active, picked, true);
-          else {
-            room.turnIdx = (room.turnIdx + 1) % room.players.length;
-            room.turnDeadline = Date.now() + 15000;
-            this.broadcastRoomState(room);
-          }
         }
       }
     }
   }
 
   async abortMatchPenalty(room, culpritKey, reasonLabel) {
-    room.started = false;
-    room.finished = true;
+    room.started = false; room.finished = true; room.disconnectDeadlines = {};
     const all = await this.fsGetPlayers();
     const culprit = room.players.find((p) => p.key === culpritKey);
     if (culprit) {
@@ -323,12 +312,8 @@ export class RemRoomDO {
       }
     }
     const summary = room.players.map((p) => ({
-      userId: p.userId,
-      name: p.name,
-      remaining: (room.hands?.[p.key] || []).length,
-      highestCard: "-",
-      deltaText: p.key === culpritKey ? "Kalah (-5 Kredit)" : "Tidak Sah (0)",
-      isWin: false,
+      userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length,
+      highestCard: "-", deltaText: p.key === culpritKey ? "Kalah (-5 Kredit)" : "Tidak Sah (0)", isWin: false,
     }));
     for (const p of room.players) {
       const s = this.sessions.get(p.key);
@@ -336,10 +321,7 @@ export class RemRoomDO {
       this.emitToUser(p.key, "gameEnded", {
         winnerName: "TIDAK ADA",
         reason: `Pertandingan dibatalkan: ${culprit?.name || "Pemain"} ${reasonLabel} (-5 kredit).`,
-        summary,
-        votesCount: 0,
-        totalPlayers: room.players.length,
-        invalidMatch: true,
+        summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length, invalidMatch: true,
       });
     }
   }
@@ -425,17 +407,12 @@ export class RemRoomDO {
     const cors = this.corsHeaders();
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
-    if (url.pathname === "/api/health") {
-      return Response.json({ ok: true, do: "online", online: this.countActiveOnline(), queue: this.queue.size, rooms: this.rooms.size }, { headers: cors });
-    }
-    if (url.pathname === "/api/presence") {
-      return Response.json({ ok: true, online: this.countActiveOnline(), queueCount: this.queue.size }, { headers: cors });
-    }
+    if (url.pathname === "/api/health") return Response.json({ ok: true, do: "online", online: this.countActiveOnline(), queue: this.queue.size, rooms: this.rooms.size }, { headers: cors });
+    if (url.pathname === "/api/presence") return Response.json({ ok: true, online: this.countActiveOnline(), queueCount: this.queue.size }, { headers: cors });
 
     if (url.pathname === "/api/session/offline" && request.method === "POST") {
-      const raw = await request.text();
       let body = {};
-      try { body = JSON.parse(raw || "{}"); } catch {}
+      try { body = JSON.parse((await request.text()) || "{}"); } catch {}
       const key = this.norm(body.username);
       const s = this.sessions.get(key);
       if (s && (!body.sid || s.sessionId === body.sid)) {
@@ -592,15 +569,9 @@ export class RemRoomDO {
       return ["SINGLE", "TRIPLE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
     }
     if (!lastPlay) return true;
-    if (room?.remActive && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) {
-      return true;
-    }
-    if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") {
-      return combo.suit === lastPlay.suit && combo.top > lastPlay.top;
-    }
-    if (lastPlay.type === "STRAIGHT_FLUSH") {
-      return combo.type === "STRAIGHT_FLUSH" && combo.len === lastPlay.len && combo.top > lastPlay.top;
-    }
+    if (room?.remActive && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return true;
+    if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") return combo.suit === lastPlay.suit && combo.top > lastPlay.top;
+    if (lastPlay.type === "STRAIGHT_FLUSH") return combo.type === "STRAIGHT_FLUSH" && combo.len === lastPlay.len && combo.top > lastPlay.top;
     if (lastPlay.type === "STRAIGHT") {
       if (combo.type === "STRAIGHT_FLUSH" && combo.len >= lastPlay.len) return true;
       return combo.type === "STRAIGHT" && combo.len === lastPlay.len && combo.top > lastPlay.top;
@@ -612,7 +583,7 @@ export class RemRoomDO {
   startRoomGame(room) {
     const deck = this.buildDeck();
     room.started = true; room.finished = false; room.hands = {}; room.tablePile = []; room.lastPlay = null; room.passCount = 0;
-    room.logs = ["Permainan dimulai! 13 kartu dibagikan (15s/giliran)."]; room.playAgainVotes = []; room.requireThreeDiamond = true;
+    room.logs = ["Permainan dimulai! 13 kartu dibagikan."]; room.playAgainVotes = []; room.requireThreeDiamond = true;
     room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {};
     let starterIdx = 0;
     room.players.forEach((p, idx) => {
@@ -632,6 +603,7 @@ export class RemRoomDO {
         roomCode: room.code, isRank: room.isRank, started: room.started, myUserId: p.userId,
         turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline,
         requireThreeDiamond: room.requireThreeDiamond, remActive: !!room.remActive,
+        remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null,
         lastPlay: room.lastPlay, tablePile: room.tablePile || [],
         playersInfo, logs: room.logs || [], myHand: room.hands?.[p.key] || [],
       });
@@ -657,12 +629,12 @@ export class RemRoomDO {
     room.hands[player.key] = hand.filter((c) => !ids.has(c.id));
     room.requireThreeDiamond = false;
     room.tablePile.push({ by: player.name, cards: combo.cards });
-    room.logs.push(`${player.name}${isAuto ? " (auto)" : ""} membanting ${combo.cards.map((c) => c.id).join(" ")}`);
+    room.logs.push(`${player.name}${isAuto ? " (auto-kecil)" : ""} membanting ${combo.cards.map((c) => c.id).join(" ")}`);
 
     if (room.remActive && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) {
-      return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`);
+      return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`, true, room.remHolderKey);
     }
-    if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!");
+    if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!", false, null);
 
     if (combo.type === "SINGLE" && combo.rank === "2") {
       room.remActive = true;
@@ -670,13 +642,16 @@ export class RemRoomDO {
       room.lastPlay = combo;
       room.passCount = 0;
       room.turnIdx = room.players.findIndex((p) => p.key === player.key);
-      room.logs.push(`REM! ${player.name} mendapat giliran lanjutan.`);
+      room.turnDeadline = Date.now() + 25000;
+      room.logs.push(`REM! ${player.name} mendapat 25 detik giliran lanjutan.`);
+      for (const p of room.players) this.emitToUser(p.key, "sfxEvent", { type: "REM", by: player.name });
     } else {
       room.lastPlay = combo;
       room.passCount = 0;
       room.turnIdx = (room.turnIdx + 1) % room.players.length;
+      const nextP = room.players[room.turnIdx];
+      room.turnDeadline = Date.now() + (room.remActive && room.remHolderKey === nextP?.key ? 25000 : 15000);
     }
-    room.turnDeadline = Date.now() + 15000;
     await this.persist();
     this.broadcastRoomState(room);
   }
@@ -684,21 +659,20 @@ export class RemRoomDO {
   async applyPass(room, player, isAuto = false) {
     room.passCount = (room.passCount || 0) + 1;
     room.logs.push(`${player.name} Pass${isAuto ? " (timeout)" : ""}.`);
+    for (const p of room.players) this.emitToUser(p.key, "sfxEvent", { type: "PASS", by: player.name });
     room.turnIdx = (room.turnIdx + 1) % room.players.length;
     if (room.passCount >= room.players.length - 1) {
-      room.lastPlay = null;
-      room.passCount = 0;
-      room.remActive = false;
-      room.remHolderKey = null;
+      room.lastPlay = null; room.passCount = 0; room.remActive = false; room.remHolderKey = null;
       room.logs.push("Meja di-reset.");
     }
-    room.turnDeadline = Date.now() + 15000;
+    const nextP = room.players[room.turnIdx];
+    room.turnDeadline = Date.now() + (room.remActive && room.remHolderKey === nextP?.key ? 25000 : 15000);
     await this.persist();
     this.broadcastRoomState(room);
   }
 
-  async finishMatch(room, winnerKey, reason) {
-    room.started = false; room.finished = true; room.disconnectDeadlines = {};
+  async finishMatch(room, winnerKey, reason, isBom = false, bombedHolderKey = null) {
+    room.started = false; room.finished = true; room.disconnectDeadlines = {}; room.playAgainVotes = [];
     const summary = room.players.map((p) => ({
       userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length,
       highestCard: "-", deltaText: p.key === winnerKey ? "+3 Rank" : "-1 Rank", isWin: p.key === winnerKey,
@@ -711,7 +685,15 @@ export class RemRoomDO {
         await this.fsPatchPlayer(doc.userId, { rankPoints: { integerValue: String(nextRank) }, wins: { integerValue: String(doc.wins + (s.isWin ? 1 : 0)) }, losses: { integerValue: String(doc.losses + (s.isWin ? 0 : 1)) } }, ["rankPoints", "wins", "losses"]);
       }
     }
-    for (const p of room.players) this.emitToUser(p.key, "gameEnded", { winnerName: room.players.find((x) => x.key === winnerKey)?.name || "-", reason, summary, votesCount: 0, totalPlayers: room.players.length });
+    const payload = {
+      winnerName: room.players.find((x) => x.key === winnerKey)?.name || "-",
+      reason, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length,
+      isBom, bombedHolderName: room.players.find((x) => x.key === bombedHolderKey)?.name || null,
+    };
+    for (const p of room.players) {
+      if (isBom) this.emitToUser(p.key, "sfxEvent", { type: "BOMB", by: payload.winnerName });
+      this.emitToUser(p.key, "gameEndedDelayed", payload);
+    }
     await this.persist();
   }
 
@@ -765,8 +747,7 @@ export class RemRoomDO {
       if (!meta.key || meta.isReplaced) return;
       const sess = this.sessions.get(meta.key);
       if (!sess || sess.sessionId !== sid) return this.sendSocket(ws, { event: "forceLogout", data: "SYNC_RELOAD" });
-      sess.isOffline = false;
-      sess.lastSeen = Date.now();
+      sess.isOffline = false; sess.lastSeen = Date.now();
       this.clearRoomDisconnect(meta.key);
 
       if (event === "getLeaderboard") {
@@ -818,8 +799,7 @@ export class RemRoomDO {
         const room = this.rooms.get(sess.roomCode);
         if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key) return;
         const ids = new Set(data?.cardIds || []);
-        const hand = room.hands[meta.key] || [];
-        const picked = hand.filter((c) => ids.has(c.id));
+        const picked = (room.hands[meta.key] || []).filter((c) => ids.has(c.id));
         await this.applyPlay(room, { key: meta.key, userId: sess.userId, name: sess.username }, picked, false);
       } else if (event === "passTurn") {
         const room = this.rooms.get(sess.roomCode);
@@ -828,13 +808,15 @@ export class RemRoomDO {
       } else if (event === "roomChat") {
         const room = this.rooms.get(sess.roomCode);
         if (!room) return;
-        const payload = { name: sess.username, userId: sess.userId, text: String(data || "").slice(0, 120) };
+        const payload = { name: sess.username, userId: sess.userId, text: String(data || "").slice(0, 120), isQuick: !!data?.isQuick, quickKey: data?.quickKey || null };
         for (const p of room.players) this.emitToUser(p.key, "roomChat", payload);
       } else if (event === "votePlayAgain") {
         const room = this.rooms.get(sess.roomCode);
         if (!room) return;
         room.playAgainVotes = room.playAgainVotes || [];
         if (!room.playAgainVotes.includes(meta.key)) room.playAgainVotes.push(meta.key);
+        const votedNames = room.players.filter((p) => room.playAgainVotes.includes(p.key)).map((p) => p.name);
+        for (const p of room.players) this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
         if (room.playAgainVotes.length >= room.players.length) this.startRoomGame(room);
         await this.persist();
       } else if (event === "surrenderAndLeave") {
@@ -863,7 +845,7 @@ export class RemRoomDO {
         this.markRoomDisconnect(meta.key);
         const s = this.sessions.get(meta.key);
         if (s) s.isOffline = true;
-        if (s && !s.roomCode) { this.sessions.delete(meta.key); }
+        if (s && !s.roomCode) this.sessions.delete(meta.key);
         await this.persist();
         this.broadcastQueue(); this.broadcastPresence();
       }
