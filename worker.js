@@ -36,14 +36,12 @@ const YUKI_HTML = `<!DOCTYPE html>
       <div><h1>🛡️ YUKI ADMIN</h1><p>Konfigurasi akun terdaftar Firestore • panturaremi.my.id/yuki</p></div>
       <button class="btn-del" id="logoutBtn" style="display:none" onclick="logout()">Logout</button>
     </div>
-
     <div class="card" id="loginCard" style="max-width:400px;margin:28px auto;">
       <h2 style="margin:0 0 12px;">Login Admin</h2>
       <input id="u" placeholder="Username" autocomplete="username" />
       <input id="p" type="password" placeholder="Password" autocomplete="current-password" />
       <button class="btn-primary" style="width:100%" onclick="login()">Masuk</button>
     </div>
-
     <div id="dash" style="display:none;">
       <div class="card">
         <h2 style="margin:0 0 10px;">Ganti Username & Password Admin</h2>
@@ -53,7 +51,6 @@ const YUKI_HTML = `<!DOCTYPE html>
           <button class="btn-ok" onclick="updateCreds()">Simpan Kredensial</button>
         </div>
       </div>
-
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <h2 style="margin:0;">Daftar Akun Terdaftar</h2>
@@ -89,11 +86,7 @@ const YUKI_HTML = `<!DOCTYPE html>
     }
     function logout() { token = ""; sessionStorage.removeItem("yuki_token"); dash.style.display = "none"; logoutBtn.style.display = "none"; loginCard.style.display = "block"; }
     async function updateCreds() {
-      const r = await fetch("/api/admin/credentials", {
-        method:"POST",
-        headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
-        body: JSON.stringify({ username: nu.value.trim(), password: np.value })
-      });
+      const r = await fetch("/api/admin/credentials", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ username: nu.value.trim(), password: np.value }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) return notify(d.error || "Gagal update kredensial", true);
       np.value = "";
@@ -156,18 +149,15 @@ export default {
     };
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-
     if (url.pathname === "/yuki" || url.pathname === "/yuki/") {
       return new Response(YUKI_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
-
     if (!env.REM_ROOMS) return new Response("Missing REM_ROOMS binding", { status: 500, headers: cors });
-    const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global"));
 
+    const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global"));
     if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
       return stub.fetch(request);
     }
-
     if (env.ASSETS) {
       const assetRes = await env.ASSETS.fetch(request);
       if (assetRes.status !== 404) return assetRes;
@@ -176,7 +166,6 @@ export default {
       }
       return assetRes;
     }
-
     return new Response("Missing ASSETS binding", { status: 500, headers: cors });
   },
 };
@@ -249,9 +238,7 @@ export class RemRoomDO {
         }),
       });
       return res.ok;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   }
 
   async persist() {
@@ -306,6 +293,8 @@ export class RemRoomDO {
   }
 
   isUserOnline(key) {
+    const s = this.sessions.get(key);
+    if (!s || s.isOffline) return false;
     const map = this.sockets.get(key);
     if (!map) return false;
     for (const ws of map.values()) if (ws && ws.readyState === 1) return true;
@@ -344,6 +333,23 @@ export class RemRoomDO {
       return Response.json({ ok: true, online: this.countActiveOnline(), queueCount: this.queue.size }, { headers: cors });
     }
 
+    if (url.pathname === "/api/session/offline" && request.method === "POST") {
+      const raw = await request.text();
+      let body = {};
+      try { body = JSON.parse(raw || "{}"); } catch {}
+      const key = this.norm(body.username);
+      const s = this.sessions.get(key);
+      if (s && (!body.sid || s.sessionId === body.sid)) {
+        s.isOffline = true;
+        this.queue.delete(key);
+        this.kickOtherSessions(key, null, "Keluar dari game.");
+        await this.persist();
+        this.broadcastQueue();
+        this.broadcastPresence();
+      }
+      return Response.json({ ok: true }, { headers: cors });
+    }
+
     if (url.pathname === "/api/admin/login" && request.method === "POST") {
       const { username = "", password = "" } = await request.json().catch(() => ({}));
       const u = String(username).trim();
@@ -351,7 +357,6 @@ export class RemRoomDO {
       const ok = u.toLowerCase() === this.adminCreds.username.toLowerCase() &&
         (hash === this.adminCreds.passHash || (u === "admin" && password === "admin" && this.adminCreds.username === "admin"));
       if (!ok) return Response.json({ ok: false, error: "Username atau password salah" }, { status: 401, headers: cors });
-
       const token = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const tokens = (await this.state.storage.get("adminTokens")) || {};
       tokens[token] = Date.now() + 43200000;
@@ -360,14 +365,10 @@ export class RemRoomDO {
     }
 
     if (url.pathname === "/api/admin/credentials" && request.method === "POST") {
-      if (!(await this.verifyAdminToken(request))) {
-        return Response.json({ ok: false, error: "Sesi admin berakhir, login ulang" }, { status: 401, headers: cors });
-      }
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false, error: "Sesi admin berakhir" }, { status: 401, headers: cors });
       const { username = "", password = "" } = await request.json().catch(() => ({}));
       const u = String(username).trim();
-      if (u.length < 3 || String(password).length < 4) {
-        return Response.json({ ok: false, error: "Username min 3 & password min 4" }, { status: 400, headers: cors });
-      }
+      if (u.length < 3 || String(password).length < 4) return Response.json({ ok: false, error: "Min 3 & 4 karakter" }, { status: 400, headers: cors });
       const creds = { username: u, passHash: await this.sha256(`${u.toLowerCase()}:${password}`) };
       this.adminCreds = creds;
       await this.state.storage.put("adminCreds", creds);
@@ -530,10 +531,13 @@ export class RemRoomDO {
     const sid = String(params.get("sid") || "").trim();
     const meta = { key: null, username: null, sid, isReplaced: false };
     this.wsMeta.set(ws, meta);
+    this.sendSocket(ws, { event: "presenceUpdate", data: { online: this.countActiveOnline() } });
 
     ws.addEventListener("message", async (ev) => {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
       const { event, data } = msg || {};
+
+      if (event === "ping") return this.sendSocket(ws, { event: "pong" });
 
       if (event === "registerAccount" || event === "loginAccount") {
         const u = String(data?.username || "").trim();
@@ -555,7 +559,7 @@ export class RemRoomDO {
         const activeRoomCode = prev?.roomCode || this.findUserRoom(key) || null;
         this.kickOtherSessions(key, sid, "Akun login di perangkat lain.");
         meta.key = key; meta.username = acc.username;
-        this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: activeRoomCode, lastSeen: Date.now() });
+        this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: activeRoomCode, isOffline: false, lastSeen: Date.now() });
         let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); }
         map.set(sid, ws);
         await this.persist();
@@ -571,6 +575,8 @@ export class RemRoomDO {
       if (!meta.key || meta.isReplaced) return;
       const sess = this.sessions.get(meta.key);
       if (!sess || sess.sessionId !== sid) return this.sendSocket(ws, { event: "forceLogout", data: "Sesi digantikan." });
+      sess.isOffline = false;
+      sess.lastSeen = Date.now();
 
       if (event === "getLeaderboard") {
         const page = Math.max(1, Number(data?.page || 1));
@@ -679,6 +685,7 @@ export class RemRoomDO {
       if (!meta.isReplaced && !this.isUserOnline(meta.key)) {
         this.queue.delete(meta.key);
         const s = this.sessions.get(meta.key);
+        if (s) s.isOffline = true;
         if (s && !s.roomCode) { this.sessions.delete(meta.key); await this.persist(); }
         this.broadcastQueue(); this.broadcastPresence();
       }
