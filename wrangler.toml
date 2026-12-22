@@ -1,0 +1,12 @@
+name = "pantura-remi-ws"
+main = "worker.js"
+compatibility_date = "2026-05-01"
+
+[durable_objects]
+bindings = [
+  { name = "REM_ROOMS", class_name = "RemRoomDO" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RemRoomDO"]
