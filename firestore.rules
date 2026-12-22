@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{userId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll([
+        'userId', 'username', 'passHash', 'rankPoints', 'creditScore', 'wins', 'losses'
+      ]);
+      allow update: if request.resource.data.userId == resource.data.userId;
+      allow delete: if false;
+    }
+  }
+}
