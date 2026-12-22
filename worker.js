@@ -1,5 +1,9 @@
-const FIREBASE_PROJECT_ID = "pantura-remi";
-const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+function firestoreBase(env) {
+  const projectId = env?.FIREBASE_PROJECT_ID;
+  if (!projectId) throw new Error("Missing FIREBASE_PROJECT_ID binding");
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+}
+
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
 const BUILD_VER = "2026.12.22-delete-fix-v4";
