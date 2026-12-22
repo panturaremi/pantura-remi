@@ -1,710 +1,709 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Pantura Remi — panturaremi.my.id</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
-    body { background: #0d3620; color: #fff; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
-    body.admin-mode { overflow: auto; height: auto; min-height: 100dvh; background: #0f172a; }
-    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 14px; }
-    .box { background: #16472c; border: 2px solid #2e7d52; border-radius: 16px; padding: 18px; width: 100%; max-width: 420px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.6); max-height: 92dvh; overflow-y: auto; }
-    h1 { font-size: 1.35rem; margin-bottom: 6px; color: #ffd54f; }
-    h2 { font-size: 1.1rem; margin-bottom: 10px; color: #a5d6a7; }
-    p { font-size: 0.84rem; color: #d0e8da; margin-bottom: 10px; }
-    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-    .tab-btn { flex: 1; padding: 9px; border-radius: 10px; font-weight: bold; background: rgba(0,0,0,0.3); color: #b9dec9; border: none; cursor: pointer; }
-    .tab-btn.active { background: #ffb300; color: #1b1b1b; }
-    input { width: 100%; padding: 10px; border-radius: 10px; border: none; font-size: 0.92rem; margin-bottom: 10px; text-align: center; font-weight: bold; }
-    button { padding: 10px 14px; border: none; border-radius: 10px; font-weight: bold; font-size: 0.88rem; cursor: pointer; }
-    .btn-primary { background: #ffb300; color: #1b1b1b; width: 100%; margin-bottom: 8px; }
-    .btn-rank { background: linear-gradient(135deg, #ff8f00, #ffca28); color: #1b1b1b; width: 100%; padding: 12px; margin-bottom: 8px; }
-    .btn-custom { background: #26a69a; color: #fff; width: 100%; margin-bottom: 8px; }
-    .btn-info { background: #3949ab; color: #fff; flex: 1; }
-    .btn-secondary { background: rgba(255,255,255,0.15); color: #fff; width: 100%; margin-top: 6px; }
-    .btn-play { background: #2ecc71; color: #0a2917; }
-    .btn-pass { background: #e74c3c; color: #fff; }
-    .profile-badge { background: rgba(0,0,0,0.35); border: 1px solid #ffd54f; border-radius: 10px; padding: 9px 12px; margin-bottom: 10px; font-size: 0.84rem; color: #ffd54f; line-height: 1.45; }
-    .online-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px solid #4ade80; color: #bbf7d0; font-size: 0.8rem; font-weight: 700; margin-bottom: 10px; }
-    .room-code-box { background: #0b2918; border: 2px dashed #ffb300; border-radius: 10px; padding: 8px; font-size: 1.35rem; font-weight: bold; letter-spacing: 3px; color: #ffd54f; margin: 8px 0; }
-    .player-list { list-style: none; margin: 10px 0; text-align: left; }
-    .player-list li { background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.85rem; }
-    .lb-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 0.8rem; }
-    .lb-table th, .lb-table td { padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.15); text-align: left; }
-    .lb-table th:last-child, .lb-table td:last-child { text-align: right; }
-    .header-strip { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.55); padding: 6px 10px; font-size: 0.76rem; }
-    .top-bar { display: flex; justify-content: space-around; padding: 6px; background: rgba(0,0,0,0.3); gap: 5px; }
-    .opponent { background: rgba(255,255,255,0.1); padding: 5px 8px; border-radius: 10px; text-align: center; flex: 1; font-size: 0.75rem; border: 2px solid transparent; }
-    .opponent.active-turn { border-color: #ffd54f; background: rgba(255,213,79,0.22); }
-    .table-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; }
-    .turn-banner { background: rgba(0,0,0,0.6); padding: 5px 14px; border-radius: 20px; font-size: 0.85rem; margin-bottom: 8px; color: #ffd54f; font-weight: bold; }
-    .pile-wrapper { min-height: 92px; display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; }
-    .info-panels { width: 100%; max-width: 440px; display: grid; grid-template-columns: 1fr 1.2fr; gap: 6px; margin-top: 8px; }
-    .log-box, .chat-box { background: rgba(0,0,0,0.36); border-radius: 8px; padding: 6px; font-size: 0.72rem; height: 78px; display: flex; flex-direction: column; }
-    .log-scroll, .chat-messages { flex: 1; overflow-y: auto; text-align: left; }
-    .chat-form { display: flex; gap: 4px; margin-top: 4px; }
-    .chat-input { flex: 1; margin: 0; padding: 4px 6px; border-radius: 6px; font-size: 0.72rem; text-align: left; font-weight: normal; }
-    .card { width: 46px; height: 68px; background: #fff; border-radius: 7px; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 4px; font-weight: bold; font-size: 0.88rem; color: #1a1a1a; cursor: pointer; }
-    .card.red { color: #d32f2f; }
-    .hand-section { background: rgba(0,0,0,0.52); padding: 8px 6px 12px; display: flex; flex-direction: column; align-items: center; }
-    .controls { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; justify-content: center; }
-    .my-hand { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
-    .my-hand .card.selected { transform: translateY(-10px); outline: 2px solid #ffb300; }
-    #toast { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.82rem; font-weight: bold; z-index: 120; display: none; }
+const FIREBASE_PROJECT_ID = "pantura-remi";
+const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+const SUITS = ["♦", "♣", "♥", "♠"];
+const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
 
-    .mm-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none; align-items: center; justify-content: center; z-index: 90; padding: 14px; }
-    .mm-backdrop.open { display: flex; }
-    .mm-card { width: 100%; max-width: 360px; background: #123f28; border: 2px solid #ffd54f; border-radius: 16px; padding: 18px; text-align: center; box-shadow: 0 18px 48px rgba(0,0,0,0.6); }
-    .mm-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 14px; }
-    .mm-slot { padding: 10px 8px; border-radius: 10px; background: rgba(0,0,0,0.3); font-size: 0.8rem; font-weight: 700; color: #b9dec9; }
-    .mm-slot.filled { background: #1b6b43; color: #d1fae5; border: 1px solid #4ade80; }
-    .mm-cancel { width: 100%; padding: 10px; border-radius: 10px; background: #d32f2f; color: #fff; font-weight: 800; cursor: pointer; }
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    };
 
-    /* Yuki Admin Panel */
-    #yukiApp { display: none; max-width: 1040px; margin: 0 auto; padding: 18px; width: 100%; }
-    .yuki-card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
-    .yuki-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-    .yuki-table-wrap { overflow-x: auto; }
-    .yuki-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    .yuki-table th, .yuki-table td { padding: 8px; border-bottom: 1px solid #334155; text-align: left; }
-    .yuki-table input { margin: 0; padding: 6px; font-size: 0.8rem; }
-  </style>
-</head>
-<body>
-  <div id="toast"></div>
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (!env.REM_ROOMS) return new Response("Missing REM_ROOMS binding", { status: 500, headers: cors });
 
-  <!-- YUKI ADMIN APP -->
-  <div id="yukiApp">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
-      <div>
-        <h1 style="color:#38bdf8;margin:0;">🛡️ YUKI ADMIN PANEL</h1>
-        <p style="margin:0;color:#94a3b8;">yuki.panturaremi.my.id • Konfigurasi Database Akun</p>
-      </div>
-      <button class="btn-pass" id="yukiLogoutBtn" style="display:none;" onclick="yukiLogout()">Logout Admin</button>
-    </div>
+    const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global"));
 
-    <div class="yuki-card" id="yukiLoginCard" style="max-width:420px;margin:24px auto;">
-      <h2 style="color:#f8fafc;">Login Admin Yuki</h2>
-      <p style="color:#94a3b8;">Default awal: <b>admin</b> / <b>admin</b></p>
-      <input id="yukiUser" placeholder="Username Admin" value="admin" />
-      <input id="yukiPass" type="password" placeholder="Password Admin" />
-      <button class="btn-primary" onclick="yukiLogin()">Masuk Panel Yuki</button>
-    </div>
-
-    <div id="yukiDashboard" style="display:none;">
-      <div class="yuki-card">
-        <h2 style="color:#f8fafc;">Ganti Kredensial Admin</h2>
-        <div class="yuki-grid">
-          <input id="newAdminUser" placeholder="Username Admin Baru" />
-          <input id="newAdminPass" type="password" placeholder="Password Admin Baru (min 4)" />
-          <button class="btn-custom" style="margin:0;" onclick="yukiUpdateCreds()">Simpan Login Admin</button>
-        </div>
-      </div>
-
-      <div class="yuki-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h2 style="color:#f8fafc;margin:0;">Daftar Akun Terdaftar</h2>
-          <button class="btn-info" style="flex:0 0 auto;" onclick="yukiLoadPlayers()">Refresh</button>
-        </div>
-        <div class="yuki-table-wrap">
-          <table class="yuki-table">
-            <thead>
-              <tr>
-                <th>ID</th><th>Username</th><th>Status</th><th>Rank</th><th>Kredit</th><th>W</th><th>L</th><th>Password Baru</th><th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="yukiPlayersBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- GAME APP -->
-  <div id="gameApp">
-    <div id="matchmakingModal" class="mm-backdrop" aria-hidden="true">
-      <div class="mm-card">
-        <h2>🏆 Mencari Lawan Rank</h2>
-        <p id="mmStatus">0/4 pemain ditemukan</p>
-        <div id="mmSlots" class="mm-slots"></div>
-        <button id="mmCancelBtn" class="mm-cancel" type="button" onclick="cancelRankQueue()">Batal</button>
-      </div>
-    </div>
-
-    <div id="menuOverlay" class="overlay">
-      <div class="box" id="authBox">
-        <h1>🃏 PANTURA REMI</h1>
-        <p>panturaremi.my.id • Firestore + Durable Objects</p>
-        <div class="tabs">
-          <button class="tab-btn active" id="tabLogin" onclick="setAuthMode('LOGIN')">Login</button>
-          <button class="tab-btn" id="tabReg" onclick="setAuthMode('REGISTER')">Daftar</button>
-        </div>
-        <input type="text" id="authUsername" placeholder="Username (3-14 karakter)" maxlength="14" />
-        <input type="password" id="authPassword" placeholder="Password (min. 4 karakter)" maxlength="24" />
-        <button class="btn-primary" id="authBtn" onclick="submitAuth()">🔓 Masuk</button>
-      </div>
-
-      <div class="box" id="mainMenuBox" style="display:none;">
-        <h1>🃏 MAIN MENU</h1>
-        <div class="profile-badge" id="profileBadge">-</div>
-        <div class="online-pill" id="onlinePlayersBadge">🟢 Players Online: 0</div>
-        <button class="btn-rank" onclick="joinRank()">🏆 MODE RANK (Min. Kredit 85)</button>
-        <button class="btn-custom" onclick="createRoom()">🏠 Buat Custom Room</button>
-        <div style="display:flex; gap:6px; margin-bottom:8px;">
-          <input type="text" id="roomInput" placeholder="Kode Room..." maxlength="8" style="margin:0; text-transform:uppercase;" />
-          <button class="btn-primary" style="width:auto; margin:0;" onclick="joinRoom()">Gabung</button>
-        </div>
-        <div style="display:flex; gap:6px;">
-          <button class="btn-info" onclick="openLeaderboard()">📊 Leaderboard</button>
-          <button class="btn-info" onclick="openStats()">👤 Statistik</button>
-        </div>
-        <button class="btn-secondary" onclick="logout()">🚪 Logout</button>
-      </div>
-
-      <div class="box" id="leaderboardBox" style="display:none;">
-        <h2>🏆 LEADERBOARD</h2>
-        <table class="lb-table">
-          <thead><tr><th>#</th><th>Pemain</th><th>W/L</th><th>Rank</th></tr></thead>
-          <tbody id="lbBody"></tbody>
-        </table>
-        <button class="btn-secondary" onclick="showBox('mainMenuBox')">Kembali</button>
-      </div>
-
-      <div class="box" id="statsBox" style="display:none;">
-        <h2>👤 STATISTIK SAYA</h2>
-        <div class="profile-badge" id="statsContent">-</div>
-        <button class="btn-secondary" onclick="showBox('mainMenuBox')">Kembali</button>
-      </div>
-
-      <div class="box" id="lobbyBox" style="display:none;">
-        <h2>Lobby Room</h2>
-        <div class="room-code-box" id="lobbyCode">----</div>
-        <p id="lobbyStatus">Menunggu pemain...</p>
-        <ul class="player-list" id="lobbyPlayers"></ul>
-        <button class="btn-primary" id="startBtn" style="display:none;" onclick="sendWS({ type: 'start' })">▶️ Mulai</button>
-        <button class="btn-secondary" onclick="leaveRoom()">Keluar</button>
-      </div>
-    </div>
-
-    <div class="header-strip">
-      <span id="roomBadge">Room: -</span>
-      <span id="connBadge">DO: Offline</span>
-      <button class="btn-pass" style="padding:4px 8px; font-size:0.72rem;" onclick="leaveRoom()">Keluar</button>
-    </div>
-    <div class="top-bar" id="oppBar"></div>
-    <div class="table-center">
-      <div class="turn-banner" id="turnBanner">Menunggu...</div>
-      <div class="pile-wrapper" id="pileArea"></div>
-      <div class="info-panels">
-        <div class="log-box"><div class="log-scroll" id="logBox"></div></div>
-        <div class="chat-box">
-          <div class="chat-messages" id="chatBox"></div>
-          <form class="chat-form" onsubmit="sendChat(event)">
-            <input class="chat-input" id="chatInput" placeholder="Chat..." maxlength="120" />
-            <button class="btn-primary" style="width:auto; margin:0; padding:4px 8px; font-size:0.7rem;">Kirim</button>
-          </form>
-        </div>
-      </div>
-    </div>
-    <div class="hand-section">
-      <div class="controls">
-        <button class="btn-play" onclick="playCards()">Banting</button>
-        <button class="btn-pass" onclick="sendWS({ type: 'pass' })">Pass</button>
-      </div>
-      <div class="my-hand" id="myHand"></div>
-    </div>
-  </div>
-
-  <script>
-    const FIREBASE_PROJECT_ID = 'pantura-remi';
-    const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents`;
-    const WORKER_HTTP_URL = location.origin;
-    const WORKER_WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
-
-    const SESSION_KEY = 'pantura_session';
-    const SID_KEY = 'pantura_sid';
-    const ADMIN_TOKEN_KEY = 'yuki_admin_token';
-
-    const IS_YUKI_PANEL =
-      location.hostname.startsWith('yuki.') ||
-      new URLSearchParams(location.search).get('admin') === '1' ||
-      location.hash === '#yuki';
-
-    let authMode = 'LOGIN';
-    let profile = null;
-    let sessionId = null;
-    let selected = new Set();
-    let gameState = null;
-    let ws = null;
-    let activeRoomCode = null;
-    let kickedByOtherDevice = false;
-    let inRankQueue = false;
-    let adminToken = sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
-
-    function toast(msg, ok = false) {
-      const el = document.getElementById('toast');
-      el.style.background = ok ? '#2e7d32' : '#c62828';
-      el.textContent = msg;
-      el.style.display = 'block';
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
+      return stub.fetch(request);
     }
 
-    function esc(s) {
-      return String(s ?? '').replace(/[&<>"'`]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;' }[c]));
-    }
-
-    // --- YUKI ADMIN ---
-    async function yukiLogin() {
-      const username = document.getElementById('yukiUser').value.trim();
-      const password = document.getElementById('yukiPass').value;
-      const res = await fetch(`${WORKER_HTTP_URL}/api/admin/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) return toast('Login admin gagal.');
-      adminToken = data.token;
-      sessionStorage.setItem(ADMIN_TOKEN_KEY, adminToken);
-      document.getElementById('newAdminUser').value = data.adminUsername || username;
-      document.getElementById('yukiLoginCard').style.display = 'none';
-      document.getElementById('yukiDashboard').style.display = 'block';
-      document.getElementById('yukiLogoutBtn').style.display = 'inline-block';
-      toast('Login admin berhasil.', true);
-      yukiLoadPlayers();
-    }
-
-    function yukiLogout() {
-      adminToken = '';
-      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-      document.getElementById('yukiDashboard').style.display = 'none';
-      document.getElementById('yukiLogoutBtn').style.display = 'none';
-      document.getElementById('yukiLoginCard').style.display = 'block';
-    }
-
-    async function yukiUpdateCreds() {
-      const username = document.getElementById('newAdminUser').value.trim();
-      const password = document.getElementById('newAdminPass').value;
-      const res = await fetch(`${WORKER_HTTP_URL}/api/admin/credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) return toast('Gagal update kredensial (min 3 & 4 karakter).');
-      document.getElementById('newAdminPass').value = '';
-      toast('Login & password admin diperbarui.', true);
-    }
-
-    async function yukiLoadPlayers() {
-      const res = await fetch(`${WORKER_HTTP_URL}/api/admin/players`, {
-        headers: { Authorization: `Bearer ${adminToken}` }
-      });
-      if (res.status === 401) return yukiLogout();
-      const data = await res.json().catch(() => ({}));
-      const list = data.players || [];
-      document.getElementById('yukiPlayersBody').innerHTML = list.map(p => `
-        <tr data-uid="${esc(p.userId)}">
-          <td>${esc(p.userId)}</td>
-          <td><input class="p-user" value="${esc(p.username)}" /></td>
-          <td>${p.online ? '🟢 Online' : '⚪ Offline'}</td>
-          <td><input class="p-rank" type="number" value="${p.rankPoints}" style="width:72px" /></td>
-          <td><input class="p-cred" type="number" value="${p.creditScore}" style="width:72px" /></td>
-          <td><input class="p-win" type="number" value="${p.wins}" style="width:60px" /></td>
-          <td><input class="p-loss" type="number" value="${p.losses}" style="width:60px" /></td>
-          <td><input class="p-pass" type="password" placeholder="Opsional" style="width:95px" /></td>
-          <td style="white-space:nowrap;">
-            <button class="btn-play" style="padding:5px 8px;font-size:0.75rem;" onclick="yukiSavePlayer('${esc(p.userId)}')">Simpan</button>
-            <button class="btn-pass" style="padding:5px 8px;font-size:0.75rem;" onclick="yukiDeletePlayer('${esc(p.userId)}','${esc(p.username)}')">Hapus</button>
-          </td>
-        </tr>
-      `).join('') || '<tr><td colspan="9">Belum ada akun terdaftar.</td></tr>';
-    }
-
-    async function yukiSavePlayer(userId) {
-      const row = document.querySelector(`tr[data-uid="${userId}"]`);
-      if (!row) return;
-      const payload = {
-        userId,
-        username: row.querySelector('.p-user').value.trim(),
-        rankPoints: Number(row.querySelector('.p-rank').value || 0),
-        creditScore: Number(row.querySelector('.p-cred').value || 100),
-        wins: Number(row.querySelector('.p-win').value || 0),
-        losses: Number(row.querySelector('.p-loss').value || 0),
-        newPassword: row.querySelector('.p-pass').value
-      };
-      const res = await fetch(`${WORKER_HTTP_URL}/api/admin/players/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) return toast('Gagal menyimpan konfigurasi akun.');
-      row.querySelector('.p-pass').value = '';
-      toast(`Akun ${payload.username} diperbarui.`, true);
-    }
-
-    async function yukiDeletePlayer(userId, username) {
-      const res = await fetch(`${WORKER_HTTP_URL}/api/admin/players/delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ userId, username })
-      });
-      if (!res.ok) return toast('Gagal menghapus akun.');
-      toast(`Akun ${username} dihapus.`, true);
-      yukiLoadPlayers();
-    }
-
-    // --- GAME ---
-    function getOrCreateSessionId() {
-      let sid = sessionStorage.getItem(SID_KEY);
-      if (!sid) {
-        sid = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-        sessionStorage.setItem(SID_KEY, sid);
+    if (env.ASSETS) {
+      const assetRes = await env.ASSETS.fetch(request);
+      if (assetRes.status !== 404) return assetRes;
+      const accept = request.headers.get("Accept") || "";
+      if (request.method === "GET" && accept.includes("text/html")) {
+        return env.ASSETS.fetch(new Request(new URL("/index.html", url.origin).toString(), request));
       }
-      return sid;
+      return assetRes;
     }
 
-    function showBox(id) {
-      document.getElementById('menuOverlay').style.display = 'flex';
-      ['authBox','mainMenuBox','leaderboardBox','statsBox','lobbyBox'].forEach(k => {
-        document.getElementById(k).style.display = k === id ? 'block' : 'none';
+    return new Response("Missing ASSETS binding", { status: 500, headers: cors });
+  },
+};
+
+export class RemRoomDO {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.sessions = new Map();     // key -> { username, userId, sessionId, roomCode, lastSeen }
+    this.sockets = new Map();      // key -> Map(sessionId -> ws)
+    this.wsMeta = new Map();       // ws -> { key, username, sessionId, isReplaced }
+    this.queue = new Map();        // key -> { username, userId, sessionId, creditScore, rankPoints, wins, losses }
+    this.rooms = new Map();        // code -> roomObj
+    this.adminTokens = new Map();
+    this.adminCreds = null;
+    this.loaded = false;
+  }
+
+  norm(v) { return String(v || "").trim().toLowerCase(); }
+  corsHeaders() {
+    return {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    };
+  }
+
+  async sha256(text) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async ensureLoaded() {
+    if (this.loaded) return;
+    for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
+    for (const [k, v] of (await this.state.storage.get("rooms")) || []) this.rooms.set(k, v);
+
+    let creds = await this.state.storage.get("adminCreds");
+    if (!creds) creds = await this.loadAdminFromFirestore();
+    if (!creds) {
+      creds = { username: "admin", passHash: await this.sha256("admin:admin") };
+      await this.saveAdminToFirestore(creds);
+    }
+    this.adminCreds = creds;
+    await this.state.storage.put("adminCreds", creds);
+    this.loaded = true;
+  }
+
+  async persist() {
+    await this.state.storage.put("sessions", Array.from(this.sessions.entries()));
+    await this.state.storage.put("rooms", Array.from(this.rooms.entries()));
+  }
+
+  async loadAdminFromFirestore() {
+    try {
+      const res = await fetch(`${FIRESTORE_BASE}/admin_config/yuki`);
+      if (!res.ok) return null;
+      const f = (await res.json()).fields || {};
+      if (f.username?.stringValue && f.passHash?.stringValue) {
+        return { username: f.username.stringValue, passHash: f.passHash.stringValue };
+      }
+    } catch {}
+    return null;
+  }
+
+  async saveAdminToFirestore(creds) {
+    try {
+      await fetch(`${FIRESTORE_BASE}/admin_config/yuki`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            username: { stringValue: creds.username },
+            passHash: { stringValue: creds.passHash },
+            updatedAt: { stringValue: new Date().toISOString() },
+          },
+        }),
       });
-    }
+    } catch {}
+  }
 
-    function renderOnlinePlayers(count) {
-      const el = document.getElementById('onlinePlayersBadge');
-      if (el) el.textContent = `🟢 Players Online: ${Number(count || 0)}`;
-    }
+  async fsGetPlayers() {
+    const res = await fetch(`${FIRESTORE_BASE}/players?pageSize=200`);
+    const data = await res.json().catch(() => ({}));
+    return (data.documents || []).map((doc) => {
+      const f = doc.fields || {};
+      return {
+        userId: f.userId?.stringValue || doc.name.split("/").pop(),
+        username: f.username?.stringValue || "",
+        passHash: f.passHash?.stringValue || "",
+        rankPoints: Number(f.rankPoints?.integerValue ?? 0),
+        creditScore: Number(f.creditScore?.integerValue ?? 100),
+        wins: Number(f.wins?.integerValue ?? 0),
+        losses: Number(f.losses?.integerValue ?? 0),
+      };
+    });
+  }
 
-    function renderMatchModal(count = 0, open = false) {
-      const modal = document.getElementById('matchmakingModal');
-      const slots = document.getElementById('mmSlots');
-      const status = document.getElementById('mmStatus');
-      const clamped = Math.max(0, Math.min(4, Number(count || 0)));
-      modal.classList.toggle('open', open);
-      modal.setAttribute('aria-hidden', open ? 'false' : 'true');
-      status.textContent = `${clamped}/4 pemain ditemukan`;
-      slots.innerHTML = Array.from({ length: 4 }, (_, i) => {
-        const filled = i < clamped;
-        return `<div class="mm-slot ${filled ? 'filled' : ''}">Slot ${i + 1}: ${filled ? 'Terisi' : 'Menunggu...'}</div>`;
-      }).join('');
-    }
-
-    function setAuthMode(mode) {
-      authMode = mode;
-      document.getElementById('tabLogin').classList.toggle('active', mode === 'LOGIN');
-      document.getElementById('tabReg').classList.toggle('active', mode === 'REGISTER');
-      document.getElementById('authBtn').textContent = mode === 'LOGIN' ? '🔓 Masuk' : '📝 Daftar';
-    }
-
-    async function sha256(text) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    async function fsGetAllPlayers() {
-      const res = await fetch(`${FIRESTORE_BASE}/players?pageSize=100`);
-      const data = await res.json();
-      return (data.documents || []).map(doc => {
-        const f = doc.fields || {};
-        return {
-          userId: f.userId?.stringValue || '',
-          username: f.username?.stringValue || '',
-          passHash: f.passHash?.stringValue || '',
-          rankPoints: Number(f.rankPoints?.integerValue ?? 0),
-          creditScore: Number(f.creditScore?.integerValue ?? 100),
-          wins: Number(f.wins?.integerValue ?? 0),
-          losses: Number(f.losses?.integerValue ?? 0)
-        };
-      });
-    }
-
-    async function fsCreatePlayer(player) {
-      const body = {
+  async fsCreatePlayer(p) {
+    const res = await fetch(`${FIRESTORE_BASE}/players?documentId=${encodeURIComponent(p.userId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         fields: {
-          userId: { stringValue: player.userId },
-          username: { stringValue: player.username },
-          passHash: { stringValue: player.passHash },
-          rankPoints: { integerValue: String(player.rankPoints) },
-          creditScore: { integerValue: String(player.creditScore) },
-          wins: { integerValue: String(player.wins) },
-          losses: { integerValue: String(player.losses) }
-        }
+          userId: { stringValue: p.userId },
+          username: { stringValue: p.username },
+          passHash: { stringValue: p.passHash },
+          rankPoints: { integerValue: String(p.rankPoints) },
+          creditScore: { integerValue: String(p.creditScore) },
+          wins: { integerValue: String(p.wins) },
+          losses: { integerValue: String(p.losses) },
+        },
+      }),
+    });
+    return res.ok;
+  }
+
+  async fsPatchPlayer(userId, fields, mask) {
+    const q = mask.map((m) => `updateMask.fieldPaths=${encodeURIComponent(m)}`).join("&");
+    const res = await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}?${q}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields }),
+    });
+    return res.ok;
+  }
+
+  isUserOnline(key) {
+    const map = this.sockets.get(key);
+    if (!map) return false;
+    for (const ws of map.values()) if (ws && ws.readyState === 1) return true;
+    return false;
+  }
+
+  countActiveOnline() {
+    let n = 0;
+    for (const key of this.sessions.keys()) if (this.isUserOnline(key)) n++;
+    return n;
+  }
+
+  verifyAdminToken(request) {
+    const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    const exp = this.adminTokens.get(token);
+    if (!exp || exp < Date.now()) {
+      this.adminTokens.delete(token);
+      return false;
+    }
+    return true;
+  }
+
+  async fetch(request) {
+    await this.ensureLoaded();
+    const url = new URL(request.url);
+    const cors = this.corsHeaders();
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
+    if (url.pathname === "/api/health") {
+      return Response.json({ ok: true, do: "online", online: this.countActiveOnline(), queue: this.queue.size, rooms: this.rooms.size }, { headers: cors });
+    }
+    if (url.pathname === "/api/presence") {
+      return Response.json({ ok: true, online: this.countActiveOnline(), queueCount: this.queue.size }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/session/logout" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const key = this.norm(body.username);
+      const cur = this.sessions.get(key);
+      if (cur && (!body.sessionId || cur.sessionId === body.sessionId)) {
+        this.queue.delete(key);
+        this.kickOtherSessions(key, null, "Anda telah logout.");
+        this.sessions.delete(key);
+        await this.persist();
+        this.broadcastQueue();
+        this.broadcastPresence();
+      }
+      return Response.json({ ok: true }, { headers: cors });
+    }
+
+    // --- ADMIN YUKI ---
+    if (url.pathname === "/api/admin/login" && request.method === "POST") {
+      const { username = "", password = "" } = await request.json().catch(() => ({}));
+      const u = String(username).trim();
+      const hash = await this.sha256(`${u.toLowerCase()}:${password}`);
+      const ok = u.toLowerCase() === this.adminCreds.username.toLowerCase() &&
+        (hash === this.adminCreds.passHash || (u === "admin" && password === "admin" && this.adminCreds.username === "admin"));
+      if (!ok) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const token = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      this.adminTokens.set(token, Date.now() + 43200000);
+      return Response.json({ ok: true, token, adminUsername: this.adminCreds.username }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/credentials" && request.method === "POST") {
+      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const { username = "", password = "" } = await request.json().catch(() => ({}));
+      const u = String(username).trim();
+      if (u.length < 3 || String(password).length < 4) return Response.json({ ok: false }, { status: 400, headers: cors });
+      const creds = { username: u, passHash: await this.sha256(`${u.toLowerCase()}:${password}`) };
+      this.adminCreds = creds;
+      await this.state.storage.put("adminCreds", creds);
+      await this.saveAdminToFirestore(creds);
+      return Response.json({ ok: true, adminUsername: u }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players" && request.method === "GET") {
+      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const players = (await this.fsGetPlayers()).map((p) => ({ ...p, online: this.isUserOnline(this.norm(p.username)) }));
+      return Response.json({ ok: true, players }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/update" && request.method === "POST") {
+      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const b = await request.json().catch(() => ({}));
+      const fields = {
+        username: { stringValue: String(b.username || "") },
+        rankPoints: { integerValue: String(Number(b.rankPoints ?? 0)) },
+        creditScore: { integerValue: String(Number(b.creditScore ?? 100)) },
+        wins: { integerValue: String(Number(b.wins ?? 0)) },
+        losses: { integerValue: String(Number(b.losses ?? 0)) },
       };
-      const res = await fetch(`${FIRESTORE_BASE}/players?documentId=${encodeURIComponent(player.userId)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+      const mask = ["username", "rankPoints", "creditScore", "wins", "losses"];
+      if (b.newPassword && String(b.newPassword).length >= 4) {
+        fields.passHash = { stringValue: await this.sha256(`${String(b.username).trim().toLowerCase()}:${b.newPassword}`) };
+        mask.push("passHash");
+      }
+      const ok = await this.fsPatchPlayer(String(b.userId || ""), fields, mask);
+      return Response.json({ ok }, { status: ok ? 200 : 500, headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/delete" && request.method === "POST") {
+      if (!this.verifyAdminToken(request)) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const { userId = "", username = "" } = await request.json().catch(() => ({}));
+      await fetch(`${FIRESTORE_BASE}/players/${encodeURIComponent(userId)}`, { method: "DELETE" });
+      const k = this.norm(username);
+      if (k) {
+        this.queue.delete(k);
+        this.kickOtherSessions(k, null, "Akun dihapus oleh admin.");
+        this.sessions.delete(k);
+        await this.persist();
+        this.broadcastQueue();
+        this.broadcastPresence();
+      }
+      return Response.json({ ok: true }, { headers: cors });
+    }
+
+    if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      this.handleSocket(server, url.searchParams);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return Response.json({ ok: false }, { status: 404, headers: cors });
+  }
+
+  kickOtherSessions(key, keepSid, message) {
+    const map = this.sockets.get(key);
+    if (!map) return;
+    for (const [sid, sock] of map.entries()) {
+      if (keepSid && sid === keepSid) continue;
+      const meta = this.wsMeta.get(sock);
+      if (meta) meta.isReplaced = true;
+      this.sendSocket(sock, { event: "forceLogout", data: message });
+      try { sock.close(4001, "SESSION_REPLACED"); } catch {}
+      map.delete(sid);
+    }
+    if (map.size === 0) this.sockets.delete(key);
+  }
+
+  sendSocket(ws, payload) {
+    try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(payload)); } catch {}
+  }
+
+  emitToUser(key, event, data) {
+    const map = this.sockets.get(key);
+    if (!map) return;
+    for (const ws of map.values()) this.sendSocket(ws, { event, data });
+  }
+
+  emitToAll(event, data) {
+    for (const map of this.sockets.values()) {
+      for (const ws of map.values()) this.sendSocket(ws, { event, data });
+    }
+  }
+
+  buildDeck() {
+    const deck = [];
+    for (let r = 0; r < RANKS.length; r++) {
+      for (let s = 0; s < SUITS.length; s++) {
+        deck.push({ id: `${RANKS[r]}${SUITS[s]}`, rank: RANKS[r], suit: SUITS[s], power: r * 4 + s });
+      }
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  classifyCombo(cards) {
+    if (!cards.length) return null;
+    const sorted = [...cards].sort((a, b) => a.power - b.power);
+    if (sorted.length === 1) return { type: "SINGLE", len: 1, top: sorted[0].power, cards: sorted };
+    if (sorted.length === 2 && sorted[0].rank === sorted[1].rank) return { type: "PAIR", len: 2, top: sorted[1].power, cards: sorted };
+    if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", len: 3, top: sorted[2].power, cards: sorted };
+    if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", len: 4, top: sorted[3].power, cards: sorted };
+    if (sorted.length >= 3 && sorted.every((c) => c.rank !== "2")) {
+      const rIdx = sorted.map((c) => RANKS.indexOf(c.rank));
+      const isSeq = rIdx.every((v, i) => i === 0 || v === rIdx[i - 1] + 1);
+      if (isSeq) return { type: "STRAIGHT", len: sorted.length, top: sorted[sorted.length - 1].power, cards: sorted };
+    }
+    return null;
+  }
+
+  canBeat(combo, lastPlay) {
+    if (!lastPlay) return true;
+    if (combo.type === "FOUR" && lastPlay.type === "SINGLE" && RANKS[Math.floor(lastPlay.top / 4)] === "2") return true;
+    return combo.type === lastPlay.type && combo.len === lastPlay.len && combo.top > lastPlay.top;
+  }
+
+  startRoomGame(room) {
+    const deck = this.buildDeck();
+    room.started = true;
+    room.finished = false;
+    room.hands = {};
+    room.tablePile = [];
+    room.lastPlay = null;
+    room.passCount = 0;
+    room.logs = ["Permainan dimulai! 13 kartu dibagikan."];
+    room.playAgainVotes = new Set();
+    room.remActive = false;
+    room.lowTwoActive = false;
+    room.requireThreeDiamond = true;
+
+    let starterIdx = 0;
+    room.players.forEach((p, idx) => {
+      const hand = deck.splice(0, 13).sort((a, b) => a.power - b.power);
+      room.hands[p.key] = hand;
+      if (hand.some((c) => c.id === "3♦")) starterIdx = idx;
+    });
+
+    room.turnIdx = starterIdx;
+    room.turnDeadline = Date.now() + 20000;
+    this.broadcastRoomState(room);
+  }
+
+  broadcastRoomState(room) {
+    const activePlayer = room.players[room.turnIdx] || room.players[0];
+    const playersInfo = room.players.map((p, idx) => ({
+      userId: p.userId,
+      name: p.name,
+      cardCount: (room.hands?.[p.key] || []).length,
+      isTurn: idx === room.turnIdx,
+    }));
+
+    for (const p of room.players) {
+      this.emitToUser(p.key, "gameState", {
+        roomCode: room.code,
+        isRank: room.isRank,
+        started: room.started,
+        myUserId: p.userId,
+        turnUserId: activePlayer?.userId,
+        turnName: activePlayer?.name,
+        turnDeadline: room.turnDeadline,
+        requireThreeDiamond: room.requireThreeDiamond,
+        remActive: room.remActive,
+        lowTwoActive: room.lowTwoActive,
+        lastPlay: room.lastPlay,
+        tablePile: room.tablePile || [],
+        playersInfo,
+        logs: room.logs || [],
+        myHand: room.hands?.[p.key] || [],
       });
-      return res.ok;
     }
+  }
 
-    async function submitAuth() {
-      const u = document.getElementById('authUsername').value.trim();
-      const p = document.getElementById('authPassword').value.trim();
-      if (u.length < 3 || p.length < 4) return toast('Username min 3, password min 4 karakter.');
+  broadcastLobby(room) {
+    const host = room.players[0];
+    const payload = {
+      roomCode: room.code,
+      hostUserId: host?.userId || "",
+      players: room.players.map((p) => ({ userId: p.userId, name: p.name })),
+    };
+    for (const p of room.players) this.emitToUser(p.key, "lobbyUpdate", payload);
+  }
 
-      const players = await fsGetAllPlayers();
-      const hash = await sha256(`${u.toLowerCase()}:${p}`);
+  broadcastPresence() {
+    this.emitToAll("presenceUpdate", { online: this.countActiveOnline() });
+  }
 
-      if (authMode === 'REGISTER') {
-        if (players.some(x => x.username.toLowerCase() === u.toLowerCase())) return toast('Username sudah dipakai.');
-        const userId = String(Math.floor(100000 + Math.random() * 900000));
-        const acc = { userId, username: u, passHash: hash, rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
-        if (!(await fsCreatePlayer(acc))) return toast('Gagal menyimpan ke Firestore.');
-        profile = acc;
-      } else {
-        const found = players.find(x => x.username.toLowerCase() === u.toLowerCase() && x.passHash === hash);
-        if (!found) return toast('Username atau password salah.');
-        profile = found;
+  broadcastQueue() {
+    this.emitToAll("rankQueueUpdate", { count: this.queue.size });
+  }
+
+  async finishMatch(room, winnerKey) {
+    room.started = false;
+    room.finished = true;
+    const summary = room.players.map((p) => {
+      const rem = (room.hands?.[p.key] || []).length;
+      const isWin = p.key === winnerKey;
+      return { userId: p.userId, name: p.name, remaining: rem, highestCard: "-", deltaText: isWin ? "+1 Rank" : "-1 Rank", isWin };
+    });
+
+    for (const s of summary) {
+      const playerObj = room.players.find((p) => p.userId === s.userId);
+      if (!playerObj) continue;
+      const all = await this.fsGetPlayers();
+      const doc = all.find((x) => x.userId === s.userId);
+      if (doc) {
+        const nextRank = room.isRank ? Math.max(0, doc.rankPoints + (s.isWin ? 1 : -1)) : doc.rankPoints;
+        await this.fsPatchPlayer(
+          doc.userId,
+          {
+            rankPoints: { integerValue: String(nextRank) },
+            wins: { integerValue: String(doc.wins + (s.isWin ? 1 : 0)) },
+            losses: { integerValue: String(doc.losses + (s.isWin ? 0 : 1)) },
+          },
+          ["rankPoints", "wins", "losses"]
+        );
       }
-
-      sessionStorage.removeItem(SID_KEY);
-      sessionId = getOrCreateSessionId();
-      localStorage.setItem(SESSION_KEY, JSON.stringify(profile));
-      await afterLogin();
     }
 
-    async function registerSessionOnServer() {
-      if (!profile) return null;
-      sessionId = getOrCreateSessionId();
-      try {
-        const res = await fetch(`${WORKER_HTTP_URL}/api/session/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: profile.username, userId: profile.userId, sessionId })
-        });
-        return await res.json();
-      } catch {
-        return null;
-      }
+    for (const p of room.players) {
+      this.emitToUser(p.key, "gameEnded", {
+        winnerName: room.players.find((x) => x.key === winnerKey)?.name || "-",
+        reason: "Kartu habis / Ngebom!",
+        summary,
+        votesCount: 0,
+        totalPlayers: room.players.length,
+      });
     }
+    await this.persist();
+  }
 
-    async function refreshPresence() {
-      try {
-        const res = await fetch(`${WORKER_HTTP_URL}/api/presence`);
-        const data = await res.json();
-        renderOnlinePlayers(data.online ?? 0);
-      } catch {}
-    }
+  handleSocket(ws, params) {
+    ws.accept();
+    const sid = String(params.get("sid") || "").trim();
+    const meta = { key: null, username: null, sid, isReplaced: false };
+    this.wsMeta.set(ws, meta);
 
-    async function afterLogin() {
-      if (!profile) return;
-      kickedByOtherDevice = false;
-      document.getElementById('profileBadge').innerHTML =
-        `<b>${esc(profile.username)}</b> (ID: ${esc(profile.userId)})<br>Rank: <b>${profile.rankPoints}</b> • Kredit: <b>${profile.creditScore}</b>`;
-      showBox('mainMenuBox');
-      const loginInfo = await registerSessionOnServer();
-      await refreshPresence();
-      connectSessionWS(loginInfo?.activeRoomCode || null);
-    }
+    ws.addEventListener("message", async (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      const { event, data } = msg || {};
 
-    function forceLogout(reason) {
-      kickedByOtherDevice = true;
-      inRankQueue = false;
-      renderMatchModal(0, false);
-      localStorage.removeItem(SESSION_KEY);
-      sessionStorage.removeItem(SID_KEY);
-      profile = null;
-      sessionId = null;
-      activeRoomCode = null;
-      gameState = null;
-      if (ws) { try { ws.close(4001, 'SESSION_REPLACED'); } catch {} ws = null; }
-      document.getElementById('connBadge').textContent = 'DO: Offline';
-      toast(reason || 'Akun dipakai di perangkat lain.', false);
-      showBox('authBox');
-    }
+      if (event === "ping") return this.sendSocket(ws, { event: "pong" });
 
-    async function logout() {
-      const user = profile?.username;
-      const sid = sessionId || sessionStorage.getItem(SID_KEY);
-      if (user) {
-        fetch(`${WORKER_HTTP_URL}/api/session/logout`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: user, sessionId: sid })
-        }).catch(() => {});
-      }
-      forceLogout('Anda telah logout.');
-    }
+      if (event === "registerAccount" || event === "loginAccount") {
+        const u = String(data?.username || "").trim();
+        const p = String(data?.password || "").trim();
+        if (u.length < 3 || p.length < 4) return this.sendSocket(ws, { event: "authError", data: "Username min 3, password min 4 karakter." });
 
-    async function openLeaderboard() {
-      showBox('leaderboardBox');
-      const list = (await fsGetAllPlayers()).sort((a, b) => b.rankPoints - a.rankPoints).slice(0, 20);
-      document.getElementById('lbBody').innerHTML = list.map((x, i) =>
-        `<tr><td>#${i+1}</td><td>${esc(x.username)}</td><td>${x.wins}/${x.losses}</td><td><b>${x.rankPoints}</b></td></tr>`
-      ).join('') || '<tr><td colspan="4">Belum ada data</td></tr>';
-    }
+        const players = await this.fsGetPlayers();
+        const hash = await this.sha256(`${u.toLowerCase()}:${p}`);
+        const key = this.norm(u);
+        let acc = null;
 
-    function openStats() {
-      showBox('statsBox');
-      document.getElementById('statsContent').innerHTML =
-        `Nama: <b>${esc(profile.username)}</b><br>ID: ${esc(profile.userId)}<br>Rank: ${profile.rankPoints}<br>Kredit: ${profile.creditScore}<br>Menang/Kalah: ${profile.wins}/${profile.losses}`;
-    }
-
-    function connectSessionWS(resumeCode = null) {
-      if (!profile) return;
-      const sid = sessionId || getOrCreateSessionId();
-      if (ws) { try { ws.close(1000, 'RECONNECT'); } catch {} }
-      const q = new URLSearchParams({ user: profile.username, userId: profile.userId, sid, room: resumeCode || activeRoomCode || '' });
-      ws = new WebSocket(`${WORKER_WS_URL}/ws?${q.toString()}`);
-
-      ws.onopen = () => {
-        document.getElementById('connBadge').textContent = 'DO: Online';
-        if (resumeCode) {
-          activeRoomCode = resumeCode;
-          document.getElementById('roomBadge').textContent = `Room: ${resumeCode}`;
-          sendWS({ type: 'ROOM_JOIN', roomCode: resumeCode });
-        }
-      };
-
-      ws.onclose = (ev) => {
-        document.getElementById('connBadge').textContent = 'DO: Offline';
-        renderOnlinePlayers(0);
-        if (ev.code === 4001 && !kickedByOtherDevice && profile) {
-          forceLogout('Sesi digantikan oleh login perangkat lain.');
-        }
-      };
-
-      ws.onmessage = (ev) => {
-        let msg;
-        try { msg = JSON.parse(ev.data); } catch { return; }
-        if (msg.type === 'SESSION_REPLACED') return forceLogout(msg.message);
-        if (msg.type === 'PRESENCE') return renderOnlinePlayers(msg.online ?? 0);
-        if (msg.type === 'QUEUE_UPDATE') return renderMatchModal(msg.count ?? 0, inRankQueue);
-        if (msg.type === 'RESUME_MATCH' || msg.type === 'ROOM_SYNC') {
-          inRankQueue = false;
-          renderMatchModal(0, false);
-          const room = msg.room || {};
-          if (room.code) {
-            activeRoomCode = room.code;
-            document.getElementById('roomBadge').textContent = `Room: ${room.code}`;
-            document.getElementById('menuOverlay').style.display = 'none';
-            document.getElementById('turnBanner').textContent = `🔥 Match Aktif (${room.code}) — Giliran: ${room.state?.turn || '-'}`;
+        if (event === "registerAccount") {
+          if (players.some((x) => this.norm(x.username) === key)) {
+            return this.sendSocket(ws, { event: "authError", data: "Username sudah terdaftar." });
           }
-          return;
+          acc = { userId: String(Math.floor(100000 + Math.random() * 900000)), username: u, passHash: hash, rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
+          if (!(await this.fsCreatePlayer(acc))) return this.sendSocket(ws, { event: "authError", data: "Gagal menyimpan akun ke Firestore." });
+        } else {
+          acc = players.find((x) => this.norm(x.username) === key && x.passHash === hash);
+          if (!acc) return this.sendSocket(ws, { event: "authError", data: "Username atau password salah." });
         }
-        if (msg.type === 'MATCH_FINISHED') {
-          activeRoomCode = null;
-          gameState = null;
-          document.getElementById('roomBadge').textContent = 'Room: -';
-          toast('Pertandingan selesai.', true);
-          return showBox('mainMenuBox');
-        }
-        if (msg.type === 'chat') {
-          const b = document.getElementById('chatBox');
-          b.innerHTML += `<div><b>${esc(msg.name)}</b>: ${esc(msg.text)}</div>`;
-          b.scrollTop = b.scrollHeight;
-        } else if (msg.type === 'lobbyUpdate') {
-          showBox('lobbyBox');
-          document.getElementById('lobbyCode').textContent = msg.roomCode;
-          document.getElementById('lobbyStatus').textContent = `Pemain (${msg.players.length}/4)`;
-          document.getElementById('lobbyPlayers').innerHTML = msg.players.map(p =>
-            `<li><span>${esc(p.name)}</span><span>${p.userId === msg.hostUserId ? '👑' : 'Siap'}</span></li>`
-          ).join('');
-          document.getElementById('startBtn').style.display =
-            (msg.players.length === 4 && msg.hostUserId === profile.userId) ? 'block' : 'none';
-        }
-      };
-    }
 
-    function sendWS(payload) {
-      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
-      else { toast('Koneksi DO belum siap...'); connectSessionWS(activeRoomCode); }
-    }
+        const prev = this.sessions.get(key);
+        const activeRoomCode = prev?.roomCode || this.findUserRoom(key) || null;
+        this.kickOtherSessions(key, sid, "Akun login di perangkat lain.");
 
-    function createRoom() {
-      if (!profile) return;
-      const code = 'RM' + Math.random().toString(36).slice(2, 6).toUpperCase();
-      activeRoomCode = code;
-      document.getElementById('lobbyCode').textContent = code;
-      document.getElementById('lobbyStatus').textContent = 'Pemain (1/4)';
-      document.getElementById('lobbyPlayers').innerHTML = `<li><span>${esc(profile.username)}</span><span>👑</span></li>`;
-      showBox('lobbyBox');
-      sendWS({ type: 'ROOM_CREATE', roomCode: code });
-    }
+        meta.key = key;
+        meta.username = acc.username;
+        this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: activeRoomCode, lastSeen: Date.now() });
 
-    function joinRoom() {
-      if (!profile) return;
-      const code = document.getElementById('roomInput').value.trim().toUpperCase();
-      if (!code) return toast('Masukkan kode room.');
-      activeRoomCode = code;
-      document.getElementById('lobbyCode').textContent = code;
-      showBox('lobbyBox');
-      sendWS({ type: 'ROOM_JOIN', roomCode: code });
-    }
+        let map = this.sockets.get(key);
+        if (!map) { map = new Map(); this.sockets.set(key, map); }
+        map.set(sid, ws);
 
-    function joinRank() {
-      if (!profile) return;
-      if ((profile.creditScore ?? 100) < 85) return toast('Kredit minimal 85.');
-      inRankQueue = true;
-      renderMatchModal(1, true);
-      sendWS({ type: 'QUEUE_JOIN' });
-    }
+        await this.persist();
+        this.sendSocket(ws, {
+          event: "authSuccess",
+          data: { profile: { userId: acc.userId, name: acc.username, rankPoints: acc.rankPoints, creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses }, activeRoomCode },
+        });
+        this.broadcastPresence();
 
-    function cancelRankQueue() {
-      inRankQueue = false;
-      renderMatchModal(0, false);
-      sendWS({ type: 'QUEUE_CANCEL' });
-    }
-
-    function leaveRoom() {
-      if (activeRoomCode) sendWS({ type: 'MATCH_FINISH', roomCode: activeRoomCode });
-      activeRoomCode = null;
-      gameState = null;
-      document.getElementById('roomBadge').textContent = 'Room: -';
-      showBox('mainMenuBox');
-    }
-
-    function sendChat(e) {
-      e.preventDefault();
-      const inp = document.getElementById('chatInput');
-      if (!inp.value.trim()) return;
-      sendWS({ type: 'chat', name: profile?.username || 'Player', text: inp.value.trim() });
-      inp.value = '';
-    }
-
-    function playCards() {
-      if (!selected.size) return;
-      sendWS({ type: 'GAME_ACTION', payload: { action: 'play', cardIds: [...selected] } });
-      selected.clear();
-    }
-
-    function toggleCard(id) {
-      if (selected.has(id)) selected.delete(id); else selected.add(id);
-      renderHand();
-    }
-
-    function renderHand() {
-      if (!gameState) return;
-      document.getElementById('myHand').innerHTML = (gameState.myHand || []).map(c =>
-        `<div class="card ${c.suit==='♦'||c.suit==='♥'?'red':''} ${selected.has(c.id)?'selected':''}" onclick="toggleCard('${c.id}')">${c.rank}${c.suit}</div>`
-      ).join('');
-    }
-
-    window.addEventListener('load', async () => {
-      if (IS_YUKI_PANEL) {
-        document.body.classList.add('admin-mode');
-        document.getElementById('gameApp').style.display = 'none';
-        document.getElementById('yukiApp').style.display = 'block';
-        if (adminToken) {
-          document.getElementById('yukiLoginCard').style.display = 'none';
-          document.getElementById('yukiDashboard').style.display = 'block';
-          document.getElementById('yukiLogoutBtn').style.display = 'inline-block';
-          yukiLoadPlayers();
+        if (activeRoomCode && this.rooms.has(activeRoomCode)) {
+          const room = this.rooms.get(activeRoomCode);
+          if (room.started) this.broadcastRoomState(room);
+          else this.broadcastLobby(room);
         }
         return;
       }
 
-      const saved = localStorage.getItem(SESSION_KEY);
-      if (saved) {
-        try { profile = JSON.parse(saved); await afterLogin(); } catch { showBox('authBox'); }
-      } else {
-        refreshPresence();
+      if (!meta.key || meta.isReplaced) return;
+      const sess = this.sessions.get(meta.key);
+      if (!sess || sess.sessionId !== sid) {
+        this.sendSocket(ws, { event: "forceLogout", data: "Sesi sudah digantikan." });
+        return;
+      }
+      sess.lastSeen = Date.now();
+
+      if (event === "getLeaderboard") {
+        const page = Math.max(1, Number(data?.page || 1));
+        const sorted = (await this.fsGetPlayers()).sort((a, b) => b.rankPoints - a.rankPoints);
+        const pageSize = 10;
+        const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+        this.sendSocket(ws, { event: "leaderboardData", data: { list: sorted.slice((page - 1) * pageSize, page * pageSize), page, totalPages } });
+      } else if (event === "searchPlayerStats") {
+        const q = String(data || "").trim().toLowerCase();
+        const found = (await this.fsGetPlayers()).find((p) => p.userId === q || p.username.toLowerCase().includes(q)) || null;
+        this.sendSocket(ws, { event: "searchPlayerResult", data: found });
+      } else if (event === "getMyStats") {
+        const found = (await this.fsGetPlayers()).find((p) => p.userId === sess.userId) || null;
+        this.sendSocket(ws, { event: "myStatsData", data: found });
+      } else if (event === "createCustomRoom") {
+        const code = "RM" + Math.random().toString(36).slice(2, 6).toUpperCase();
+        const room = { code, isRank: false, players: [{ key: meta.key, userId: sess.userId, name: sess.username }], started: false };
+        this.rooms.set(code, room);
+        sess.roomCode = code;
+        await this.persist();
+        this.sendSocket(ws, { event: "roomCreated", data: { roomCode: code } });
+        this.broadcastLobby(room);
+      } else if (event === "joinCustomRoom") {
+        const code = String(data || "").trim().toUpperCase();
+        const room = this.rooms.get(code);
+        if (!room) return this.sendSocket(ws, { event: "roomError", data: "Room tidak ditemukan." });
+        if (!room.players.some((p) => p.key === meta.key)) {
+          if (room.players.length >= 4) return this.sendSocket(ws, { event: "roomError", data: "Room penuh." });
+          room.players.push({ key: meta.key, userId: sess.userId, name: sess.username });
+        }
+        sess.roomCode = code;
+        await this.persist();
+        this.sendSocket(ws, { event: "roomJoined", data: { roomCode: code } });
+        this.broadcastLobby(room);
+        if (room.started) this.broadcastRoomState(room);
+      } else if (event === "requestStartRoom") {
+        const room = this.rooms.get(sess.roomCode);
+        if (room) {
+          this.startRoomGame(room);
+          await this.persist();
+        }
+      } else if (event === "joinRankQueue") {
+        this.queue.set(meta.key, { key: meta.key, userId: sess.userId, name: sess.username });
+        this.broadcastQueue();
+        if (this.queue.size >= 4) {
+          const batch = Array.from(this.queue.values()).slice(0, 4);
+          for (const b of batch) this.queue.delete(b.key);
+          const code = "RNK" + Math.floor(1000 + Math.random() * 9000);
+          const room = { code, isRank: true, players: batch, started: false };
+          this.rooms.set(code, room);
+          for (const b of batch) {
+            const s = this.sessions.get(b.key);
+            if (s) s.roomCode = code;
+          }
+          this.startRoomGame(room);
+          await this.persist();
+          this.broadcastQueue();
+        }
+      } else if (event === "cancelRankQueue") {
+        this.queue.delete(meta.key);
+        this.broadcastQueue();
+      } else if (event === "playCards") {
+        const room = this.rooms.get(sess.roomCode);
+        if (!room || !room.started) return;
+        const active = room.players[room.turnIdx];
+        if (active?.key !== meta.key) return this.sendSocket(ws, { event: "gameError", data: "Bukan giliranmu!" });
+
+        const ids = new Set(data?.cardIds || []);
+        const hand = room.hands[meta.key] || [];
+        const picked = hand.filter((c) => ids.has(c.id));
+        const combo = this.classifyCombo(picked);
+        if (!combo) return this.sendSocket(ws, { event: "gameError", data: "Kombinasi kartu tidak sah!" });
+        if (room.requireThreeDiamond && !picked.some((c) => c.id === "3♦")) {
+          return this.sendSocket(ws, { event: "gameError", data: "Ronde pertama harus menyertakan 3♦!" });
+        }
+        if (!this.canBeat(combo, room.lastPlay)) {
+          return this.sendSocket(ws, { event: "gameError", data: "Kartu tidak cukup tinggi untuk menutup meja!" });
+        }
+
+        room.hands[meta.key] = hand.filter((c) => !ids.has(c.id));
+        room.requireThreeDiamond = false;
+        room.lastPlay = combo;
+        room.passCount = 0;
+        room.tablePile.push({ by: sess.username, cards: combo.cards });
+        room.logs.push(`${sess.username} membanting ${combo.cards.map((c) => c.id).join(" ")}`);
+
+        if (room.hands[meta.key].length === 0) {
+          return this.finishMatch(room, meta.key);
+        }
+
+        room.turnIdx = (room.turnIdx + 1) % room.players.length;
+        room.turnDeadline = Date.now() + 20000;
+        await this.persist();
+        this.broadcastRoomState(room);
+      } else if (event === "passTurn") {
+        const room = this.rooms.get(sess.roomCode);
+        if (!room || !room.started) return;
+        const active = room.players[room.turnIdx];
+        if (active?.key !== meta.key) return;
+        if (!room.lastPlay || room.requireThreeDiamond) return this.sendSocket(ws, { event: "gameError", data: "Tidak bisa Pass saat meja kosong!" });
+
+        room.passCount = (room.passCount || 0) + 1;
+        room.logs.push(`${sess.username} Pass.`);
+        room.turnIdx = (room.turnIdx + 1) % room.players.length;
+
+        if (room.passCount >= room.players.length - 1) {
+          room.lastPlay = null;
+          room.passCount = 0;
+          room.logs.push("Meja di-reset.");
+        }
+        room.turnDeadline = Date.now() + 20000;
+        await this.persist();
+        this.broadcastRoomState(room);
+      } else if (event === "roomChat") {
+        const room = this.rooms.get(sess.roomCode);
+        if (!room) return;
+        const payload = { name: sess.username, userId: sess.userId, text: String(data || "").slice(0, 120) };
+        for (const p of room.players) this.emitToUser(p.key, "roomChat", payload);
+      } else if (event === "votePlayAgain") {
+        const room = this.rooms.get(sess.roomCode);
+        if (!room) return;
+        room.playAgainVotes.add(meta.key);
+        if (room.playAgainVotes.size >= room.players.length) this.startRoomGame(room);
+        await this.persist();
+      } else if (event === "surrenderAndLeave") {
+        const room = this.rooms.get(sess.roomCode);
+        if (room) {
+          room.players = room.players.filter((p) => p.key !== meta.key);
+          if (room.players.length <= 1) {
+            for (const p of room.players) {
+              const s = this.sessions.get(p.key);
+              if (s) s.roomCode = null;
+              this.emitToUser(p.key, "roomError", "Lawan keluar, match selesai.");
+            }
+            this.rooms.delete(room.code);
+          } else {
+            room.turnIdx = room.turnIdx % room.players.length;
+            if (room.started) this.broadcastRoomState(room);
+            else this.broadcastLobby(room);
+          }
+        }
+        sess.roomCode = null;
+        await this.persist();
       }
     });
-  </script>
-</body>
-</html>
+
+    ws.addEventListener("close", async () => {
+      this.wsMeta.delete(ws);
+      if (!meta.key) return;
+      const map = this.sockets.get(meta.key);
+      if (map && map.get(sid) === ws) {
+        map.delete(sid);
+        if (map.size === 0) this.sockets.delete(meta.key);
+      }
+      if (!meta.isReplaced && !this.isUserOnline(meta.key)) {
+        this.queue.delete(meta.key);
+        const s = this.sessions.get(meta.key);
+        if (s && !s.roomCode) {
+          this.sessions.delete(meta.key);
+          await this.persist();
+        }
+        this.broadcastQueue();
+        this.broadcastPresence();
+      }
+    });
+  }
+
+  findUserRoom(key) {
+    for (const [code, room] of this.rooms.entries()) {
+      if (room.players.some((p) => p.key === key)) return code;
+    }
+    return null;
+  }
+}
