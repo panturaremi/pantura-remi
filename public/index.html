@@ -2,683 +2,744 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Rem 13 Kartu Online</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
-    body { background: #0d3620; color: #fff; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
-
-    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.88); display: flex; align-items: center; justify-content: center; z-index: 120; padding: 14px; pointer-events: auto; }
-    .box { position: relative; z-index: 121; background: #16472c; border: 2px solid #2e7d52; border-radius: 16px; padding: 18px; width: 100%; max-width: 440px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.6); max-height: 92dvh; overflow-y: auto; pointer-events: auto; }
-    h1 { font-size: 1.4rem; margin-bottom: 6px; color: #ffd54f; }
-    h2 { font-size: 1.15rem; margin-bottom: 10px; color: #a5d6a7; }
-    p { font-size: 0.85rem; color: #d0e8da; margin-bottom: 10px; }
-
-    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-    .tab-btn { flex: 1; padding: 9px; border-radius: 10px; font-weight: bold; background: rgba(0,0,0,0.3); color: #b9dec9; border: none; cursor: pointer; }
-    .tab-btn.active { background: #ffb300; color: #1b1b1b; }
-
-    input { width: 100%; padding: 10px; border-radius: 10px; border: none; font-size: 0.92rem; margin-bottom: 10px; text-align: center; font-weight: bold; user-select: text; color: #111827; background: #fff; }
-    .otp-row { display: flex; gap: 6px; margin-bottom: 10px; }
-    .otp-row input { margin-bottom: 0; flex: 1; }
-    .otp-row button { flex: 0 0 auto; padding: 0 12px; border-radius: 10px; background: #26a69a; color: #fff; white-space: nowrap; }
-
-    button { padding: 9px 13px; border: none; border-radius: 10px; font-weight: bold; font-size: 0.88rem; cursor: pointer; transition: transform 0.1s; }
-    button:active { transform: scale(0.96); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: #ffb300; color: #1b1b1b; width: 100%; margin-bottom: 8px; }
-    .btn-rank { background: linear-gradient(135deg, #ff8f00, #ffca28); color: #1b1b1b; width: 100%; font-size: 0.98rem; padding: 13px; margin-bottom: 8px; }
-    .btn-custom { background: #26a69a; color: #fff; width: 100%; margin-bottom: 8px; }
-    .btn-info { background: #3949ab; color: #fff; flex: 1; }
-    .btn-danger { background: #c62828; color: #fff; width: 100%; margin-top: 6px; }
-    .btn-secondary { background: rgba(255,255,255,0.15); color: #fff; width: 100%; margin-top: 6px; }
-    .btn-play { background: #2ecc71; color: #0a2917; }
-    .btn-pass { background: #e74c3c; color: #fff; }
-    .btn-bomb { background: #ff5722; color: #fff; animation: pulse 0.9s infinite; }
-    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
-
-    .profile-badge { background: rgba(0,0,0,0.35); border: 1px solid #ffd54f; border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; font-size: 0.84rem; color: #ffd54f; line-height: 1.45; }
-    .online-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: rgba(0,0,0,0.45); border: 1px solid #4ade80; color: #bbf7d0; font-size: 0.8rem; font-weight: 700; margin-bottom: 10px; }
-    .ban-box { background: rgba(185,28,28,0.28); border: 1px solid #f87171; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 0.82rem; color: #fecaca; display: none; text-align: left; }
-    .warn-box { background: rgba(220,38,38,0.24); border: 1px solid #fca5a5; border-radius: 10px; padding: 9px; margin: 8px 0; font-size: 0.8rem; color: #fee2e2; text-align: left; }
-    .section-card { background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 10px; margin-bottom: 10px; text-align: left; }
-    .section-card h3 { font-size: 0.9rem; color: #ffd54f; margin-bottom: 7px; }
-    .conn-note { font-size: 0.76rem; color: #a5d6a7; margin-top: 4px; min-height: 1.1em; }
-    .room-code-box { background: #0b2918; border: 2px dashed #ffb300; border-radius: 10px; padding: 8px; font-size: 1.35rem; font-weight: bold; letter-spacing: 3px; color: #ffd54f; margin: 8px 0; }
-    .player-list { list-style: none; margin: 10px 0; text-align: left; }
-    .player-list li { background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; display: flex; justify-content: space-between; font-size: 0.86rem; }
-
-    .lb-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 0.8rem; }
-    .lb-table th, .lb-table td { padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,0.15); text-align: left; }
-    .lb-table th:last-child, .lb-table td:last-child { text-align: right; }
-    .stat-card { background: rgba(0,0,0,0.35); border: 1px solid #4caf50; border-radius: 12px; padding: 12px; margin: 10px 0; text-align: left; font-size: 0.85rem; }
-    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-    .stat-item { background: rgba(255,255,255,0.08); padding: 8px; border-radius: 8px; text-align: center; }
-    .stat-val { font-size: 1.1rem; font-weight: bold; color: #ffd54f; }
-
-    .mm-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 14px; }
-    .mm-slot { padding: 10px 8px; border-radius: 10px; background: rgba(0,0,0,0.3); font-size: 0.8rem; font-weight: 700; color: #b9dec9; }
-    .mm-slot.filled { background: #1b6b43; color: #d1fae5; border: 1px solid #4ade80; }
-
-    .header-strip { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.55); padding: 6px 10px; font-size: 0.76rem; gap: 6px; }
-    .header-actions { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-    .btn-mini { padding: 5px 8px; font-size: 0.73rem; border-radius: 6px; }
-
-    .top-bar { display: flex; justify-content: space-around; padding: 6px; background: rgba(0,0,0,0.3); gap: 5px; }
-    .opponent { position: relative; background: rgba(255,255,255,0.1); padding: 5px 8px; border-radius: 10px; text-align: center; flex: 1; font-size: 0.75rem; border: 2px solid transparent; min-width: 0; }
-    .opponent.active-turn { border-color: #ffd54f; background: rgba(255,213,79,0.22); }
-    .opp-cards { font-size: 0.98rem; font-weight: bold; color: #ffd54f; margin-top: 2px; }
-
-    .wp-bubble { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); background: #ffb300; color: #1b1b1b; padding: 7px 16px; border-radius: 999px; font-weight: 800; font-size: 0.88rem; z-index: 230; box-shadow: 0 6px 18px rgba(0,0,0,0.45); display: none; }
-
-    .table-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; position: relative; min-height: 0; }
-    .turn-banner { background: rgba(0,0,0,0.65); padding: 5px 14px; border-radius: 20px; font-size: 0.84rem; margin-bottom: 8px; color: #ffd54f; font-weight: bold; border: 1px solid rgba(255,213,79,0.45); display: flex; align-items: center; gap: 8px; max-width: 100%; }
-    .timer-pill { background: #2e7d32; color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 0.76rem; font-weight: bold; white-space: nowrap; }
-
-    .pile-wrapper { position: relative; width: 100%; max-width: 420px; min-height: 112px; display: flex; align-items: center; justify-content: center; }
-    .pile-layer { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; }
-    .pile-row { display: flex; gap: 4px; justify-content: center; flex-wrap: nowrap; }
-    .pile-badge { margin-top: 2px; background: rgba(0,0,0,0.82); color: #ffd54f; font-size: 0.72rem; padding: 2px 10px; border-radius: 10px; white-space: nowrap; }
-    .rem-alert { background: #d32f2f; color: #fff; padding: 5px 12px; border-radius: 8px; font-size: 0.76rem; font-weight: bold; margin-top: 6px; border: 1px solid #ffd54f; text-align: center; }
-
-    .card { width: clamp(38px, 11vw, 54px); height: clamp(56px, 16vw, 78px); background: #fff; border-radius: 7px; display: flex; flex-direction: column; justify-content: space-between; padding: 3px 4px; font-weight: bold; font-size: clamp(0.74rem, 2.2vw, 0.92rem); box-shadow: 0 3px 7px rgba(0,0,0,0.5); border: 1px solid #bbb; transition: transform 0.14s; cursor: pointer; }
-    .card.mini-pile { width: clamp(44px, 12vw, 60px); height: clamp(64px, 17.5vw, 86px); font-size: clamp(0.8rem, 2.4vw, 0.98rem); padding: 4px 5px; border-radius: 8px; cursor: default; }
-    .card.red { color: #d32f2f; }
-    .card.black { color: #1a1a1a; }
-    .card .suit-big { font-size: clamp(0.95rem, 3vw, 1.45rem); text-align: center; line-height: 1; }
-
-    .hand-section { background: rgba(0,0,0,0.55); padding: 7px 6px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; width: 100%; }
-    .my-identity-bar { font-size: 0.72rem; color: #a5d6a7; margin-bottom: 5px; background: rgba(255,255,255,0.08); padding: 3px 10px; border-radius: 12px; }
-    .controls { display: flex; gap: 5px; margin-bottom: 7px; flex-wrap: wrap; justify-content: center; width: 100%; }
-    .controls button { font-size: clamp(0.74rem, 2.4vw, 0.88rem); padding: 7px 10px; }
-
-    .my-hand { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 640px; align-items: center; }
-    .hand-row { display: flex; gap: clamp(2px, 0.9vw, 6px); justify-content: center; width: 100%; flex-wrap: nowrap; padding: 0 2px; }
-    .hand-row .card { flex: 1 1 0; max-width: 58px; min-width: 0; }
-    .my-hand .card.selected { transform: translateY(-9px); border: 2px solid #ffb300; box-shadow: 0 6px 14px rgba(255,179,0,0.65); }
-    .my-hand .card.swap-pick { transform: translateY(-9px); border: 2px dashed #00e5ff; }
-    .my-hand.edit-active { outline: 2px dashed #00e5ff; outline-offset: 3px; border-radius: 10px; padding: 5px 3px; }
-    .btn-edit-on { background: #00acc1 !important; color: #fff !important; }
-    .btn-autoskip-on { background: #ff9800 !important; color: #1b1b1b !important; }
-
-    @media (min-width: 768px) {
-      .box { max-width: 520px; padding: 22px; }
-      .table-center { padding: 12px 20px; }
-      .hand-section { padding: 10px 14px 16px; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #14532d 0%, #052e16 65%, #02170b 100%);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
     }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(0, 0, 0, 0.35);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 0.85rem;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 4px 10px;
+      border-radius: 999px;
+      color: #e2e8f0;
+    }
+    .top-actions { display: flex; gap: 8px; align-items: center; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-gold { background: #facc15; color: #052e16; }
+    .btn-green { background: #22c55e; color: #052e16; }
+    .btn-teal { background: #0d9488; color: #f0fdfa; }
+    .btn-red { background: #ef4444; color: #fff; }
+    .btn-slate { background: #334155; color: #f8fafc; }
+    .btn-ghost { background: transparent; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.2); }
 
-    #toast { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); background: #c62828; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 0.84rem; font-weight: bold; z-index: 250; display: none; max-width: 92vw; text-align: center; }
-    #endBanner3s { position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 180; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px; }
-    table.summary-tbl { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.8rem; }
-    table.summary-tbl th, table.summary-tbl td { padding: 5px; border-bottom: 1px solid rgba(255,255,255,0.2); text-align: center; }
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+      overflow-y: auto;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 410px;
+      background: #14532d;
+      border: 2px solid #22c55e;
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .auth-card h1 { margin: 0 0 4px; color: #facc15; text-align: center; font-size: 1.5rem; }
+    .auth-sub { text-align: center; color: #dcfce7; font-size: 0.82rem; margin-bottom: 14px; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .tab-btn { background: #052e16; color: #bbf7d0; border: 1px solid #16a34a; }
+    .tab-btn.active { background: #facc15; color: #052e16; border-color: #facc15; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #f8fafc;
+      color: #0f172a;
+      margin-bottom: 9px;
+      font-size: 0.92rem;
+    }
+    .otp-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
+    .link-btn {
+      width: 100%;
+      margin-top: 8px;
+      background: transparent;
+      color: #fde047;
+      text-decoration: underline;
+      padding: 6px;
+      font-size: 0.85rem;
+    }
+    .forgot-box {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      background: rgba(5, 46, 22, 0.85);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+    }
+    .status-text { text-align: center; font-size: 0.82rem; color: #bbf7d0; margin-top: 10px; }
+
+    .container { max-width: 1040px; width: 100%; margin: 16px auto; padding: 0 14px 28px; flex: 1; }
+    .panel {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .players-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .p-chip {
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 0.85rem;
+    }
+    .p-chip.turn { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; color: #fef08a; }
+    .table-area {
+      min-height: 150px;
+      background: rgba(6, 78, 59, 0.55);
+      border: 1px dashed rgba(255, 255, 255, 0.25);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .cards-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .card-btn {
+      width: 58px;
+      height: 82px;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #0f172a;
+      border: 2px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 6px;
+      font-weight: 800;
+    }
+    .card-btn.red { color: #dc2626; }
+    .card-btn.selected { transform: translateY(-10px); border-color: #facc15; box-shadow: 0 8px 18px rgba(250, 204, 21, 0.45); }
+    .actions-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 80;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 480px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      border-radius: 16px;
+      padding: 18px;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 7px; border-bottom: 1px solid #1e293b; text-align: left; }
+    #toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ef4444;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      display: none;
+      z-index: 120;
+      max-width: 92vw;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
   <div id="toast"></div>
-  <div id="wpBubble" class="wp-bubble"></div>
 
-  <div id="endBanner3s">
-    <div class="box">
-      <h1 id="bannerTitle">HASIL PERTANDINGAN</h1>
-      <p id="bannerSub" style="font-size:1rem;color:#ffd54f;"></p>
-      <p style="font-size:0.8rem;opacity:0.8;">Menampilkan rekap dalam 3 detik...</p>
+  <div class="topbar">
+    <div class="badges">
+      <span class="badge" id="badgeUser">Akun: -</span>
+      <span class="badge" id="badgeStats">Rank: 0 | Kredit: 100</span>
+      <span class="badge" id="badgeOnline">Online: 0</span>
+      <span class="badge" id="badgeRoom">Room: -</span>
+    </div>
+    <div class="top-actions" id="topActions" style="display:none;">
+      <button class="btn-slate" onclick="openAccountModal()">Akun</button>
+      <button class="btn-ghost" onclick="openLeaderboardModal()">Rank</button>
+      <button class="btn-red" onclick="logoutManual()">Keluar</button>
     </div>
   </div>
 
-  <div id="menuOverlay" class="overlay">
-    <div class="box" id="authBox">
+  <div class="auth-overlay" id="authOverlay">
+    <div class="auth-card">
       <h1>REM 13 KARTU</h1>
-      <p>Full House • REM Bebas Kembang • REM 4 • Jeda 30s</p>
-      <div id="banAlertBox" class="ban-box"></div>
+      <div class="auth-sub">Full House • REM Bebas Kembang • REM 4 • Jeda 30s</div>
+
       <div class="tabs">
-        <button type="button" class="tab-btn active" id="tabLogin" onclick="switchAuthTab('LOGIN')">Login Akun</button>
-        <button type="button" class="tab-btn" id="tabReg" onclick="switchAuthTab('REGISTER')">Registrasi</button>
+        <button type="button" class="tab-btn active" id="tabLogin" onclick="switchAuthTab('login')">Login Akun</button>
+        <button type="button" class="tab-btn" id="tabRegister" onclick="switchAuthTab('register')">Registrasi</button>
       </div>
-      <form onsubmit="submitAuth(event)">
-        <input type="text" id="authUsername" placeholder="Username (3-14 karakter)" maxlength="14" autocomplete="username" />
-        <div id="registerOtpFields" style="display:none;">
-          <input type="email" id="authEmail" placeholder="Email aktif (OTP dari otp@panturaremi.my.id)" autocomplete="email" />
+
+      <div id="loginForm">
+        <input id="loginUser" placeholder="Username (3-14 karakter)" autocomplete="username" />
+        <input id="loginPass" type="password" placeholder="Password (min. 4 karakter)" autocomplete="current-password" />
+        <button type="button" class="btn-gold" style="width:100%" id="btnLogin" onclick="submitLogin()">Login Masuk</button>
+
+        <button type="button" class="link-btn" onclick="toggleForgotBox()">Lupa Password? Kirim OTP ke Email</button>
+        <div class="forgot-box" id="forgotBox" style="display:none;">
+          <input id="fpIdent" placeholder="Username atau email akun" />
           <div class="otp-row">
-            <input type="text" id="authOtp" placeholder="Kode OTP (6 digit)" maxlength="6" inputmode="numeric" />
-            <button type="button" id="sendOtpBtn" onclick="requestOtpCode('REGISTER')">Kirim OTP</button>
+            <input id="fpOtp" placeholder="Kode OTP (6 digit)" maxlength="6" />
+            <button type="button" class="btn-teal" id="btnSendFpOtp" onclick="sendForgotOtp()">Kirim OTP</button>
+          </div>
+          <input id="fpNewPass" type="password" placeholder="Password baru (min. 4 karakter)" />
+          <button type="button" class="btn-green" style="width:100%" id="btnResetPass" onclick="submitResetPassword()">Reset &amp; Logout Semua Perangkat</button>
+        </div>
+      </div>
+
+      <div id="registerForm" style="display:none;">
+        <input id="regUser" placeholder="Username (3-14 karakter)" />
+        <input id="regEmail" type="email" placeholder="Email aktif untuk OTP" />
+        <div class="otp-row">
+          <input id="regOtp" placeholder="Kode OTP (6 digit)" maxlength="6" />
+          <button type="button" class="btn-teal" id="btnSendRegOtp" onclick="sendRegisterOtp()">Kirim OTP</button>
+        </div>
+        <input id="regPass" type="password" placeholder="Password (min. 4 karakter)" />
+        <button type="button" class="btn-gold" style="width:100%" id="btnRegister" onclick="submitRegister()">Daftar Akun</button>
+      </div>
+
+      <div class="status-text" id="authStatus">Menghubungkan ke server...</div>
+    </div>
+  </div>
+
+  <div class="container" id="appMain" style="display:none;">
+    <div class="panel" id="lobbyPanel">
+      <div class="grid-2">
+        <div>
+          <h3 style="margin:0 0 8px;">Ranked Matchmaking</h3>
+          <p style="margin:0 0 10px;color:#cbd5e1;font-size:0.86rem;">Antrean saat ini: <b id="queueCount">0</b> / 4 pemain</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-gold" id="btnJoinQueue" onclick="joinRankQueue()">Cari Lawan Rank</button>
+            <button class="btn-slate" id="btnCancelQueue" onclick="cancelRankQueue()" disabled>Batal Antre</button>
           </div>
         </div>
-        <input type="password" id="authPassword" placeholder="Password (min. 4 karakter)" maxlength="24" autocomplete="current-password" />
-        <button type="submit" class="btn-primary" id="authSubmitBtn">Login Masuk</button>
-      </form>
-      <div class="conn-note" id="wsStatusNote">Menghubungkan ke server...</div>
-    </div>
-
-    <div class="box" id="mainMenuBox" style="display:none;">
-      <h1>MAIN MENU</h1>
-      <div class="profile-badge" id="myProfileDisplay">Akun: -</div>
-      <div class="online-pill" id="onlinePlayersBadge">Players Online: 0</div>
-      <button type="button" class="btn-rank" onclick="startRankMatch()">MODE RANK (Min. Kredit 85)</button>
-      <button type="button" class="btn-custom" onclick="createCustomRoom()">Buat Custom Room (2-4 Pemain)</button>
-      <div style="display:flex; gap:6px; margin-bottom:8px;">
-        <input type="text" id="roomCodeInput" placeholder="Kode Room..." maxlength="6" style="margin:0; text-transform:uppercase;" />
-        <button type="button" class="btn-primary" style="width:auto; margin:0;" onclick="joinCustomRoom()">Gabung</button>
-      </div>
-      <div style="display:flex; gap:6px; margin-bottom:6px;">
-        <button type="button" class="btn-info" onclick="openLeaderboard(1)">Leaderboard</button>
-        <button type="button" class="btn-info" onclick="openMyStats()">Statistik Saya</button>
-      </div>
-      <button type="button" class="btn-custom" style="background:#5c6bc0;" onclick="openAccountManage()">Kelola Akun</button>
-      <button type="button" class="btn-secondary" onclick="logoutAccount()">Logout Akun</button>
-    </div>
-
-    <div class="box" id="accountManageBox" style="display:none;">
-      <h2>KELOLA AKUN</h2>
-      <div class="section-card">
-        <h3>Ubah Username</h3>
-        <input type="text" id="newUsernameInput" placeholder="Username baru (3-14 karakter)" maxlength="14" />
-        <button type="button" class="btn-primary" style="margin:0;" onclick="submitChangeUsername()">Simpan Username</button>
-      </div>
-      <div class="section-card">
-        <h3>Ganti Sandi (Verifikasi Sandi Lama)</h3>
-        <input type="password" id="oldPasswordInput" placeholder="Sandi lama" />
-        <input type="password" id="newPasswordInput" placeholder="Sandi baru (min. 4 karakter)" />
-        <button type="button" class="btn-primary" style="margin:0;" onclick="submitChangePassword()">Ganti Sandi</button>
-      </div>
-      <div class="section-card">
-        <h3>Ganti Email (OTP ke Email Baru)</h3>
-        <input type="email" id="newEmailInput" placeholder="Email baru" />
-        <div class="otp-row">
-          <input type="text" id="changeEmailOtpInput" placeholder="Kode OTP 6 digit" maxlength="6" inputmode="numeric" />
-          <button type="button" id="sendChangeEmailOtpBtn" onclick="requestOtpCode('CHANGE_EMAIL')">Kirim OTP</button>
+        <div>
+          <h3 style="margin:0 0 8px;">Custom Room</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <button class="btn-green" onclick="createCustomRoom()">Buat Room</button>
+            <input id="joinRoomCode" placeholder="Kode Room (cth: RM1A2B)" style="margin:0;width:170px;text-transform:uppercase;" />
+            <button class="btn-teal" onclick="joinCustomRoom()">Gabung</button>
+          </div>
+          <div id="lobbyPlayers" style="font-size:0.85rem;color:#cbd5e1;">Belum ada room aktif.</div>
+          <button class="btn-gold" id="btnStartRoom" style="margin-top:8px;display:none;" onclick="startCustomRoom()">Mulai Pertandingan</button>
         </div>
-        <button type="button" class="btn-primary" style="margin:0;" onclick="submitChangeEmail()">Simpan Email Baru</button>
       </div>
-      <div class="section-card">
-        <h3>Hapus Akun Permanen</h3>
-        <div class="warn-box">PERINGATAN: Menghapus akun akan menghilangkan profil, poin rank, statistik, dan riwayat login secara permanen dan tidak bisa dibatalkan.</div>
-        <div class="otp-row">
-          <input type="text" id="deleteAccOtpInput" placeholder="Kode OTP 6 digit" maxlength="6" inputmode="numeric" />
-          <button type="button" id="sendDeleteOtpBtn" onclick="requestOtpCode('DELETE_ACCOUNT')">Kirim OTP</button>
+    </div>
+
+    <div class="panel" id="gamePanel" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div>
+          <b id="turnInfo">Menunggu giliran...</b>
+          <span class="badge" id="timerBadge" style="margin-left:8px;">-</span>
         </div>
-        <button type="button" class="btn-danger" onclick="submitDeleteAccount()">Konfirmasi Hapus Akun</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-ghost" onclick="sendWellPlayed()">Well Played</button>
+          <button class="btn-red" onclick="surrenderAndLeave()">Menyerah</button>
+        </div>
       </div>
-      <button type="button" class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
-    </div>
 
-    <div class="box" id="leaderboardBox" style="display:none;">
-      <h2>TOP LEADERBOARD</h2>
-      <div style="display:flex; gap:6px; margin-bottom:8px;">
-        <input type="text" id="searchPlayerInput" placeholder="Cari Nama atau ID Angka..." style="margin:0; font-size:0.85rem;" />
-        <button type="button" class="btn-primary" style="width:auto; margin:0;" onclick="searchPlayerStats()">Cari</button>
+      <div class="players-bar" id="playersBar"></div>
+
+      <div class="table-area">
+        <div id="tableStatus" style="font-size:0.84rem;color:#bbf7d0;">Meja kosong</div>
+        <div class="cards-row" id="tableCards"></div>
       </div>
-      <div id="searchResultArea"></div>
-      <table class="lb-table">
-        <thead><tr><th>#</th><th>Pemain</th><th>W / L</th><th>Rank</th></tr></thead>
-        <tbody id="lbTableBody"></tbody>
+
+      <div class="cards-row" id="myHand"></div>
+
+      <div class="actions-bar">
+        <button class="btn-green" id="btnPlay" onclick="playSelected()">Banting Kartu</button>
+        <button class="btn-red" id="btnPass" onclick="passTurn()">Pass / Lewat</button>
+        <button class="btn-slate" id="btnAutoSkip" onclick="toggleAutoSkip()">Auto-Skip: OFF</button>
+        <button class="btn-ghost" onclick="selectedIds.clear(); renderHand();">Batal Pilih</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="accountModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Pengaturan Akun</h3>
+        <button class="btn-ghost" onclick="closeModal('accountModal')">Tutup</button>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:0.82rem;color:#94a3b8;">Ubah Username</label>
+        <div class="otp-row">
+          <input id="accNewUser" placeholder="Username baru" />
+          <button class="btn-green" onclick="updateUsername()">Simpan</button>
+        </div>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:0.82rem;color:#94a3b8;">Ganti Password (logout semua perangkat)</label>
+        <input id="accOldPass" type="password" placeholder="Password lama" />
+        <input id="accNewPass" type="password" placeholder="Password baru (min. 4)" />
+        <button class="btn-gold" style="width:100%" onclick="changePassword()">Ganti Password</button>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label style="font-size:0.82rem;color:#94a3b8;">Ganti Email</label>
+        <div class="otp-row">
+          <input id="accNewEmail" placeholder="Email baru" />
+          <button class="btn-teal" onclick="sendAccountOtp('CHANGE_EMAIL')">OTP</button>
+        </div>
+        <div class="otp-row">
+          <input id="accEmailOtp" placeholder="Kode OTP" />
+          <button class="btn-green" onclick="changeEmail()">Simpan Email</button>
+        </div>
+      </div>
+      <div>
+        <label style="font-size:0.82rem;color:#fca5a5;">Hapus Akun Permanen</label>
+        <div class="otp-row">
+          <button class="btn-ghost" onclick="sendAccountOtp('DELETE_ACCOUNT')">Kirim OTP Hapus</button>
+          <input id="accDelOtp" placeholder="Kode OTP" />
+        </div>
+        <button class="btn-red" style="width:100%" onclick="deleteAccount()">Hapus Akun</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="leaderboardModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">Peringkat Rank</h3>
+        <button class="btn-ghost" onclick="closeModal('leaderboardModal')">Tutup</button>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Pemain</th><th>Rank</th><th>W/L</th></tr></thead>
+        <tbody id="lbBody"></tbody>
       </table>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-        <button type="button" class="btn-secondary" style="width:auto; margin:0; padding:6px 12px;" id="lbPrevBtn" onclick="changeLbPage(-1)">Prev</button>
-        <span id="lbPageInfo" style="font-size:0.8rem;">Hal 1 / 1</span>
-        <button type="button" class="btn-secondary" style="width:auto; margin:0; padding:6px 12px;" id="lbNextBtn" onclick="changeLbPage(1)">Next</button>
-      </div>
-      <button type="button" class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
-    </div>
-
-    <div class="box" id="myStatsBox" style="display:none;">
-      <h2>STATISTIK PEMAIN</h2>
-      <div id="myStatsContent"></div>
-      <button type="button" class="btn-secondary" onclick="showMenuSection('mainMenuBox')">Kembali ke Main Menu</button>
-    </div>
-
-    <div class="box" id="rankQueueBox" style="display:none;">
-      <h2>Mencari Lawan Rank...</h2>
-      <p id="rankQueueText">0/4 pemain ditemukan</p>
-      <div class="mm-slots" id="mmSlots"></div>
-      <button type="button" class="btn-secondary" onclick="cancelRank()">Batal</button>
-    </div>
-
-    <div class="box" id="lobbyBox" style="display:none;">
-      <h2>Custom Room</h2>
-      <div class="room-code-box" id="displayRoomCode">----</div>
-      <p id="waitStatus">Minimal 2, maksimal 4 pemain (1/4)</p>
-      <ul class="player-list" id="playerList"></ul>
-      <button type="button" class="btn-primary" id="startRoomBtn" style="display:none;" onclick="requestStartRoom()">Mulai Permainan</button>
-      <button type="button" class="btn-secondary" onclick="surrenderOrLeave()">Keluar Room</button>
     </div>
   </div>
 
-  <div id="endOverlay" class="overlay" style="display:none;">
-    <div class="box">
-      <h1 id="winTitle">URUTAN PEMENANG</h1>
-      <p id="winReason"></p>
-      <table class="summary-tbl">
-        <thead><tr><th>Rank</th><th>Pemain (ID)</th><th>Sisa</th><th>Hasil</th></tr></thead>
-        <tbody id="summaryBody"></tbody>
+  <div class="modal-backdrop" id="endModal">
+    <div class="modal-card">
+      <h3 id="endTitle" style="margin:0 0 6px;color:#facc15;">Pertandingan Selesai</h3>
+      <p id="endReason" style="margin:0 0 10px;color:#cbd5e1;font-size:0.88rem;"></p>
+      <table>
+        <thead><tr><th>Pemain</th><th>Sisa</th><th>Hasil</th></tr></thead>
+        <tbody id="endBody"></tbody>
       </table>
-      <p id="playAgainStatusText" style="color:#ffd54f; font-weight:bold;">Play Again: 0 / 0 Pemain Setuju</p>
-      <p id="playAgainNamesText" style="font-size:0.78rem; color:#bbf7d0;">Belum ada yang setuju</p>
-      <button type="button" class="btn-primary" id="btnPlayAgain" onclick="votePlayAgain()">Play Again (Setuju)</button>
-      <button type="button" class="btn-secondary" onclick="goToMainMenuImmediate()">Kembali ke Main Menu</button>
+      <p id="voteInfo" style="margin:10px 0;font-size:0.85rem;color:#94a3b8;"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-green" id="btnVoteAgain" onclick="votePlayAgain()">Main Lagi</button>
+        <button class="btn-slate" onclick="leaveFinishedRoom()">Kembali ke Lobby</button>
+      </div>
     </div>
-  </div>
-
-  <div class="header-strip">
-    <span id="roomInfoBadge">Room: -</span>
-    <div class="header-actions">
-      <button type="button" class="btn-mini btn-primary" style="color:#1b1b1b;margin:0;" onclick="sendWellPlayed()">Well Played</button>
-      <button type="button" class="btn-mini btn-secondary" id="soundToggleBtn" onclick="toggleSound()">ON</button>
-      <button type="button" class="btn-mini btn-pass" onclick="surrenderOrLeave()">Menyerah</button>
-    </div>
-  </div>
-
-  <div class="top-bar" id="opponentsBar"></div>
-
-  <div class="table-center">
-    <div class="turn-banner">
-      <span id="turnBannerText">Waiting...</span>
-      <span class="timer-pill" id="turnTimerText">15s</span>
-    </div>
-    <div class="pile-wrapper" id="playedArea"><span style="opacity:0.5; font-size:0.85rem;">Meja kosong</span></div>
-    <div id="remWarning" class="rem-alert" style="display:none;">
-      REM AKTIF! Kartu 2 kembang apa pun bisa melawan, atau Bom 4 of a kind / 5+ seri flush
-    </div>
-  </div>
-
-  <div class="hand-section">
-    <div class="my-identity-bar" id="myActiveAccountBar">Akun Aktif: -</div>
-    <div class="controls">
-      <button type="button" class="btn-play" id="btnPlay" onclick="playSelected()">Banting Kartu</button>
-      <button type="button" class="btn-bomb" id="btnBomb" style="display:none;" onclick="playSelected()">NGEBOM (WIN!)</button>
-      <button type="button" class="btn-pass" id="btnPass" onclick="passTurn()">Pass / Lewat</button>
-      <button type="button" class="btn-mini btn-secondary" style="width:auto; margin:0;" id="btnAutoSkip" onclick="toggleAutoSkip()">Auto-Skip: OFF</button>
-      <button type="button" class="btn-mini btn-secondary" style="width:auto; margin:0;" id="btnEditHand" onclick="toggleEditHand()">Edit Susunan</button>
-    </div>
-    <div class="my-hand" id="myHand"></div>
   </div>
 
   <script>
-    const SID_KEY = "rem_sid";
-    const VER_KEY = "rem_build_ver";
-    const sid = sessionStorage.getItem(SID_KEY) || (sessionStorage.setItem(SID_KEY, crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`), sessionStorage.getItem(SID_KEY));
-    const wsUrl = `${location.protocol === "https:" ? "wss://" : "ws://"}${location.host}/ws?sid=${encodeURIComponent(sid)}`;
-    const listeners = new Map();
-    let ws = null, reconnectTimer = null, queuedEmits = [], savedCred = null, authRetryTimer = null, autoLoginSent = false, wpTimer = null, otpCooldownTimer = null;
+    const sid = sessionStorage.getItem("rem_sid") || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
+    sessionStorage.setItem("rem_sid", sid);
 
-    const socket = {
-      on(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
-      emit(ev, data) {
-        const raw = JSON.stringify({ event: ev, data });
-        if (ws && ws.readyState === WebSocket.OPEN) ws.send(raw);
-        else queuedEmits.push(raw);
-      },
-    };
+    let ws = null;
+    let profile = null;
+    let currentRoomCode = null;
+    let isHost = false;
+    let gameState = null;
+    let autoSkip = false;
+    let clientVersion = null;
+    const selectedIds = new Set();
 
-    function setWsNote(text, isWarn = false) {
-      const el = document.getElementById("wsStatusNote");
-      if (!el) return;
-      el.textContent = text;
-      el.style.color = isWarn ? "#fca5a5" : "#a5d6a7";
-    }
-
-    function showBanBox(ban) {
-      const el = document.getElementById("banAlertBox");
-      if (!el) return;
-      if (!ban) { el.style.display = "none"; el.innerHTML = ""; return; }
-      const untilText = ban.permanent ? "Permanen" : new Date(ban.until).toLocaleString("id-ID");
-      el.innerHTML = `<b>AKUN DIBANNED</b><br>Alasan: ${escapeHtml(ban.reason || "Pelanggaran aturan")}<br>Berakhir: ${escapeHtml(untilText)}`;
+    function showToast(msg, isErr = true) {
+      const el = document.getElementById("toast");
+      el.textContent = typeof msg === "string" ? msg : (msg?.message || "Terjadi kesalahan.");
+      el.style.background = isErr ? "#ef4444" : "#16a34a";
       el.style.display = "block";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { el.style.display = "none"; }, 4200);
     }
 
-    function bindWS() {
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
-      clearTimeout(reconnectTimer);
-      setWsNote("Menghubungkan ke server...");
-      ws = new WebSocket(wsUrl);
-      ws.onopen = () => {
-        setWsNote("Terhubung ke server.");
-        if (savedCred?.username && savedCred?.password && !myProfile && !autoLoginSent) {
-          autoLoginSent = true;
-          ws.send(JSON.stringify({ event: "loginAccount", data: { username: savedCred.username, password: savedCred.password } }));
-        }
-        while (queuedEmits.length) ws.send(queuedEmits.shift());
-        refreshPresenceHttp();
-      };
-      ws.onmessage = (e) => {
-        let msg; try { msg = JSON.parse(e.data); } catch { return; }
-        (listeners.get(msg.event) || []).forEach((fn) => fn(msg.data));
-      };
-      ws.onclose = () => {
-        renderOnlineCount(0); autoLoginSent = false; clearTimeout(authRetryTimer);
-        document.getElementById("authSubmitBtn").disabled = false;
-        setWsNote("Koneksi terputus, mencoba ulang...", true);
-        reconnectTimer = setTimeout(bindWS, 1500);
-      };
+    function openModal(id) { document.getElementById(id).style.display = "flex"; }
+    function closeModal(id) { document.getElementById(id).style.display = "none"; }
+
+    function switchAuthTab(tab) {
+      const isLogin = tab === "login";
+      document.getElementById("tabLogin").classList.toggle("active", isLogin);
+      document.getElementById("tabRegister").classList.toggle("active", !isLogin);
+      document.getElementById("loginForm").style.display = isLogin ? "block" : "none";
+      document.getElementById("registerForm").style.display = isLogin ? "none" : "block";
     }
 
-    async function refreshPresenceHttp() {
-      try {
-        const r = await fetch(`/api/presence?_=${Date.now()}`, { cache: "no-store" });
-        const d = await r.json();
-        if (typeof d.online === "number") renderOnlineCount(d.online);
-        if (d.version) {
-          const prev = localStorage.getItem(VER_KEY);
-          if (prev && prev !== d.version) { localStorage.setItem(VER_KEY, d.version); location.reload(); return; }
-          localStorage.setItem(VER_KEY, d.version);
-        }
-      } catch {}
+    function toggleForgotBox() {
+      const box = document.getElementById("forgotBox");
+      box.style.display = box.style.display === "none" ? "block" : "none";
     }
 
-    function renderOnlineCount(n) { const el = document.getElementById("onlinePlayersBadge"); if (el) el.textContent = `Players Online: ${Number(n || 0)}`; }
-    function renderRankSlots(count) {
-      const clamped = Math.max(0, Math.min(4, Number(count || 0)));
-      document.getElementById("rankQueueText").textContent = `${clamped}/4 pemain ditemukan`;
-      document.getElementById("mmSlots").innerHTML = Array.from({ length: 4 }, (_, i) => `<div class="mm-slot ${i < clamped ? "filled" : ""}">Slot ${i + 1}: ${i < clamped ? "Terisi" : "Menunggu..."}</div>`).join("");
-    }
-
-    let authMode = "LOGIN", myProfile = null, activeRoomCode = null, selectedIds = new Set(), currentState = null;
-    let customHandOrder = [], soundEnabled = true, currentLbPage = 1, totalLbPages = 1, turnDeadline = 0, preStartUntil = 0;
-    let isEditHandMode = false, swapSourceCardId = null, autoSkipEnabled = false, autoSkipTimer = null;
-    let wasAwayFromGame = false, netReloadPending = false, lastQuickAt = 0;
-
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const audioCtx = AudioCtx ? new AudioCtx() : null;
-    function playTone(freq, dur = 0.2, type = "triangle", gainPeak = 0.35) {
-      if (!soundEnabled || !audioCtx) return;
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-      osc.type = type; osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(gainPeak, now); gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + dur + 0.02);
-    }
-    function speakLoud(text) { if (!soundEnabled || !("speechSynthesis" in window)) return; try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.volume = 1.0; speechSynthesis.speak(u); } catch {} }
-    function playSfx(type, label) {
-      if (type === "PASS") playTone(250, 0.22, "sine", 0.35);
-      else if (type === "REM") playTone(880, 0.28, "square", 0.42);
-      else if (type === "FREE_TURN") { playTone(660, 0.16, "triangle", 0.38); setTimeout(() => playTone(990, 0.22, "triangle", 0.38), 140); }
-      else if (type === "BOMB") playTone(110, 0.55, "sawtooth", 0.55);
-      else if (type === "WP") { playTone(660, 0.22, "triangle", 0.48); speakLoud(label || "Well Played"); }
-      else playTone(520, 0.14, "triangle", 0.2);
-    }
-    function toggleSound() { soundEnabled = !soundEnabled; document.getElementById("soundToggleBtn").textContent = soundEnabled ? "ON" : "OFF"; }
-    function showToast(msg, isSuccess = false) {
-      const t = document.getElementById("toast"); t.style.background = isSuccess ? "#2e7d32" : "#c62828"; t.textContent = msg; t.style.display = "block";
-      clearTimeout(showToast._t); showToast._t = setTimeout(() => { t.style.display = "none"; }, 3400);
-    }
-    function escapeHtml(str) { return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
-
-    function switchAuthTab(mode) {
-      authMode = mode; const isReg = mode === "REGISTER";
-      document.getElementById("tabLogin").classList.toggle("active", !isReg);
-      document.getElementById("tabReg").classList.toggle("active", isReg);
-      document.getElementById("registerOtpFields").style.display = isReg ? "block" : "none";
-      document.getElementById("authSubmitBtn").textContent = isReg ? "Daftar Akun" : "Login Masuk";
-    }
-
-    async function requestOtpCode(purpose) {
-      let body = { purpose };
-      let btnId = "sendOtpBtn";
-      if (purpose === "REGISTER") {
-        const username = document.getElementById("authUsername").value.trim();
-        const email = document.getElementById("authEmail").value.trim();
-        if (username.length < 3 || !email.includes("@")) return showToast("Isi username (min 3) dan email valid!");
-        body = { purpose, username, email };
-      } else if (purpose === "CHANGE_EMAIL") {
-        const email = document.getElementById("newEmailInput").value.trim();
-        if (!email.includes("@")) return showToast("Masukkan email baru yang valid!");
-        body = { purpose, userId: myProfile?.userId, email };
-        btnId = "sendChangeEmailOtpBtn";
-      } else if (purpose === "DELETE_ACCOUNT") {
-        body = { purpose, userId: myProfile?.userId };
-        btnId = "sendDeleteOtpBtn";
-      }
-      const btn = document.getElementById(btnId);
+    async function sendForgotOtp() {
+      const identifier = document.getElementById("fpIdent").value.trim();
+      if (!identifier) return showToast("Masukkan username atau email akun.");
+      const btn = document.getElementById("btnSendFpOtp");
       btn.disabled = true;
       try {
-        const res = await fetch("/api/auth/send-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        const d = await res.json().catch(() => ({}));
-        if (!res.ok || !d.ok) { btn.disabled = false; return showToast(d.error || "Gagal mengirim OTP."); }
-        showToast("OTP dikirim dari otp@panturaremi.my.id", true);
-        let sec = 60;
-        clearInterval(otpCooldownTimer);
-        otpCooldownTimer = setInterval(() => {
-          sec -= 1;
-          if (sec <= 0) { clearInterval(otpCooldownTimer); btn.disabled = false; btn.textContent = "Kirim OTP"; }
-          else btn.textContent = `${sec}s`;
-        }, 1000);
-      } catch { btn.disabled = false; showToast("Gagal menghubungi server OTP."); }
-    }
-
-    function submitAuth(e) {
-      if (e) e.preventDefault();
-      const username = document.getElementById("authUsername").value.trim();
-      const password = document.getElementById("authPassword").value.trim();
-      const email = document.getElementById("authEmail").value.trim();
-      const otp = document.getElementById("authOtp").value.trim();
-      if (!username || !password) return showToast("Isi Username dan Password dulu!");
-      if (authMode === "REGISTER" && (!email || !otp)) return showToast("Isi Email dan Kode OTP!");
-      savedCred = { username, password };
-      localStorage.setItem("rem_auth_cred", JSON.stringify(savedCred));
-      autoLoginSent = true;
-      document.getElementById("authSubmitBtn").disabled = true;
-      socket.emit(authMode === "REGISTER" ? "registerAccount" : "loginAccount", authMode === "REGISTER" ? { username, password, email, otp } : { username, password });
-      bindWS();
-      clearTimeout(authRetryTimer);
-      authRetryTimer = setTimeout(() => { if (!myProfile) { document.getElementById("authSubmitBtn").disabled = false; autoLoginSent = false; showToast("Timeout respon server."); } }, 12000);
-    }
-
-    function logoutAccount() {
-      socket.emit("leaveRoomNow");
-      localStorage.removeItem("rem_auth_cred");
-      savedCred = null; myProfile = null; activeRoomCode = null; currentState = null; autoLoginSent = false;
-      document.getElementById("authPassword").value = ""; document.getElementById("authOtp").value = "";
-      document.getElementById("authSubmitBtn").disabled = false;
-      switchAuthTab("LOGIN"); showMenuSection("authBox");
-    }
-
-    function showMenuSection(boxId) {
-      document.getElementById("menuOverlay").style.display = "flex";
-      document.getElementById("endOverlay").style.display = "none";
-      document.getElementById("endBanner3s").style.display = "none";
-      ["authBox", "mainMenuBox", "accountManageBox", "leaderboardBox", "myStatsBox", "rankQueueBox", "lobbyBox"].forEach(id => {
-        const el = document.getElementById(id); if (el) el.style.display = id === boxId ? "block" : "none";
-      });
-    }
-
-    function updateProfileBadge() {
-      if (!myProfile) return;
-      document.getElementById("myProfileDisplay").innerHTML = `<b>${escapeHtml(myProfile.name)}</b> • ID: <b>${myProfile.userId}</b><br>Rank: <b>${myProfile.rankPoints ?? 0} Poin</b> • Kredit Skor: <b>${myProfile.creditScore ?? 100}</b>`;
-      document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${myProfile.name} (${myProfile.userId})`;
-    }
-
-    function openAccountManage() {
-      document.getElementById("newUsernameInput").value = myProfile?.name || "";
-      document.getElementById("newEmailInput").value = myProfile?.email || "";
-      document.getElementById("oldPasswordInput").value = ""; document.getElementById("newPasswordInput").value = "";
-      document.getElementById("changeEmailOtpInput").value = ""; document.getElementById("deleteAccOtpInput").value = "";
-      showMenuSection("accountManageBox");
-    }
-
-    function submitChangeUsername() {
-      const newUsername = document.getElementById("newUsernameInput").value.trim();
-      if (newUsername.length < 3) return showToast("Username min 3 karakter!");
-      socket.emit("updateUsername", { newUsername });
-    }
-    function submitChangePassword() {
-      const oldPassword = document.getElementById("oldPasswordInput").value;
-      const newPassword = document.getElementById("newPasswordInput").value;
-      if (!oldPassword || newPassword.length < 4) return showToast("Isi sandi lama dan sandi baru (min 4)!");
-      socket.emit("changePassword", { oldPassword, newPassword });
-    }
-    function submitChangeEmail() {
-      const newEmail = document.getElementById("newEmailInput").value.trim().toLowerCase();
-      const otp = document.getElementById("changeEmailOtpInput").value.trim();
-      if (!newEmail.includes("@") || !/^\d{6}$/.test(otp)) return showToast("Isi email baru dan OTP 6 digit!");
-      socket.emit("changeEmail", { newEmail, otp });
-    }
-    function submitDeleteAccount() {
-      const otp = document.getElementById("deleteAccOtpInput").value.trim();
-      if (!/^\d{6}$/.test(otp)) return showToast("Masukkan OTP 6 digit dulu!");
-      if (!confirm("PERINGATAN: Akun Anda akan dihapus permanen. Lanjutkan?")) return;
-      socket.emit("deleteAccount", { otp });
-    }
-
-    function syncClientAfterMatch() { if (!myProfile) return; socket.emit("getMyStats"); refreshPresenceHttp(); }
-    function openLeaderboard(page = 1) { currentLbPage = page; document.getElementById("searchResultArea").innerHTML = ""; showMenuSection("leaderboardBox"); socket.emit("getLeaderboard", { page: currentLbPage }); }
-    function changeLbPage(delta) { const t = currentLbPage + delta; if (t >= 1 && t <= totalLbPages) openLeaderboard(t); }
-    function searchPlayerStats() { const q = document.getElementById("searchPlayerInput").value.trim(); if (!q) return showToast("Masukkan Nama atau ID!"); socket.emit("searchPlayerStats", q); }
-    function openMyStats() { if (!myProfile) return; showMenuSection("myStatsBox"); socket.emit("getMyStats"); }
-
-    function renderStatCardHtml(stat) {
-      if (!stat) return "<p>Data tidak ditemukan.</p>";
-      const total = (stat.wins || 0) + (stat.losses || 0);
-      const wr = total > 0 ? Math.round((stat.wins / total) * 100) : 0;
-      return `<div class="stat-card"><div><b>${escapeHtml(stat.username)}</b> <span style="color:#ffd54f;">(ID: ${stat.userId})</span></div><div class="stat-grid"><div class="stat-item"><div class="stat-val">${stat.rankPoints ?? 0}</div><div>Poin Rank</div></div><div class="stat-item"><div class="stat-val">${stat.creditScore ?? 100}</div><div>Kredit Skor</div></div><div class="stat-item"><div class="stat-val" style="color:#69f0ae;">${stat.wins || 0}</div><div>Menang</div></div><div class="stat-item"><div class="stat-val" style="color:#ff8a80;">${stat.losses || 0}</div><div>Kalah</div></div></div><div style="text-align:center;margin-top:8px;color:#a5d6a7;">Win Rate: <b>${wr}%</b></div></div>`;
-    }
-
-    function startRankMatch() { if ((myProfile?.creditScore ?? 100) < 85) return showToast("Kredit Skor minimal 85!"); renderRankSlots(1); showMenuSection("rankQueueBox"); socket.emit("joinRankQueue"); }
-    function cancelRank() { socket.emit("cancelRankQueue"); goToMainMenuImmediate(); }
-    function createCustomRoom() { socket.emit("createCustomRoom"); }
-    function joinCustomRoom() { const code = document.getElementById("roomCodeInput").value.trim().toUpperCase(); if (!code) return showToast("Masukkan kode room!"); socket.emit("joinCustomRoom", code); }
-    function requestStartRoom() { socket.emit("requestStartRoom"); }
-    function votePlayAgain() { const btn = document.getElementById("btnPlayAgain"); btn.disabled = true; btn.textContent = "Menunggu Pemain Lain..."; socket.emit("votePlayAgain"); }
-
-    function goToMainMenuImmediate() {
-      socket.emit("leaveRoomNow");
-      clearTimeout(autoSkipTimer); activeRoomCode = null; selectedIds.clear(); customHandOrder = []; currentState = null;
-      preStartUntil = 0; isEditHandMode = false; swapSourceCardId = null;
-      document.getElementById("roomInfoBadge").textContent = "Room: -";
-      syncClientAfterMatch();
-      if (myProfile) { updateProfileBadge(); showMenuSection("mainMenuBox"); } else showMenuSection("authBox");
-    }
-    function surrenderOrLeave() { socket.emit("surrenderAndLeave"); goToMainMenuImmediate(); }
-
-    function syncHandOrderWithServer(hand) { const ids = hand.map(c => c.id); customHandOrder = [...customHandOrder.filter(id => ids.includes(id)), ...ids.filter(id => !customHandOrder.includes(id))]; }
-    function getOrderedHand() { if (!currentState) return []; const map = new Map((currentState.myHand || []).map(c => [c.id, c])); return customHandOrder.map(id => map.get(id)).filter(Boolean); }
-    function handleCardClick(cardId) {
-      playTone(720, 0.08, "triangle", 0.15);
-      if (isEditHandMode) { if (!swapSourceCardId) swapSourceCardId = cardId; else { const a = customHandOrder.indexOf(swapSourceCardId), b = customHandOrder.indexOf(cardId); if (a !== -1 && b !== -1) [customHandOrder[a], customHandOrder[b]] = [customHandOrder[b], customHandOrder[a]]; swapSourceCardId = null; } renderHand(); return; }
-      if (selectedIds.has(cardId)) selectedIds.delete(cardId); else selectedIds.add(cardId); renderHand();
-    }
-    function playSelected() { if (Date.now() < preStartUntil) return showToast("Tunggu jeda awal 30 detik selesai!"); if (!selectedIds.size) return showToast("Pilih kartu dulu!"); playTone(480, 0.12, "triangle", 0.25); socket.emit("playCards", { cardIds: [...selectedIds] }); selectedIds.clear(); }
-    function passTurn() { if (Date.now() < preStartUntil) return showToast("Tunggu jeda awal 30 detik selesai!"); playSfx("PASS"); socket.emit("passTurn"); }
-    function toggleAutoSkip() { autoSkipEnabled = !autoSkipEnabled; const btn = document.getElementById("btnAutoSkip"); btn.textContent = autoSkipEnabled ? "Auto-Skip: ON" : "Auto-Skip: OFF"; btn.classList.toggle("btn-autoskip-on", autoSkipEnabled); }
-    function toggleEditHand() { isEditHandMode = !isEditHandMode; swapSourceCardId = null; const btn = document.getElementById("btnEditHand"); btn.textContent = isEditHandMode ? "Selesai Edit" : "Edit Susunan"; btn.classList.toggle("btn-edit-on", isEditHandMode); document.getElementById("myHand").classList.toggle("edit-active", isEditHandMode); renderHand(); }
-    function sendWellPlayed() { if (!activeRoomCode) return; const rem = Math.ceil((10000 - (Date.now() - lastQuickAt)) / 1000); if (rem > 0) return showToast(`Tunggu ${rem}s`); lastQuickAt = Date.now(); socket.emit("wellPlayed"); }
-    function showWellPlayedBubble(name) { const el = document.getElementById("wpBubble"); el.textContent = `${name}: Well Played`; el.style.display = "block"; playSfx("WP", "Well Played"); clearTimeout(wpTimer); wpTimer = setTimeout(() => { el.style.display = "none"; }, 3000); }
-    function renderCardHtml(c, clsExtra = "") { const red = c.suit === "♦" || c.suit === "♥" ? "red" : "black"; return `<div class="card ${red} ${clsExtra}" onclick="handleCardClick('${c.id}')"><div>${c.rank}${c.suit}</div><div class="suit-big">${c.suit}</div><div>${c.rank}</div></div>`; }
-    function renderHand() { const hand = getOrderedHand(), topRow = hand.slice(0, 7), botRow = hand.slice(7); const toHtml = c => `<div class="card ${c.suit === "♦" || c.suit === "♥" ? "red" : "black"} ${selectedIds.has(c.id) ? "selected" : ""} ${swapSourceCardId === c.id ? "swap-pick" : ""}" onclick="handleCardClick('${c.id}')"><div>${c.rank}${c.suit}</div><div class="suit-big">${c.suit}</div><div>${c.rank}</div></div>`; document.getElementById("myHand").innerHTML = `<div class="hand-row">${topRow.map(toHtml).join("")}</div>` + (botRow.length ? `<div class="hand-row">${botRow.map(toHtml).join("")}</div>` : ""); }
-    function updateActionButtons() { const inPreStart = Date.now() < preStartUntil, isTurn = !inPreStart && currentState?.turnUserId === currentState?.myUserId; document.getElementById("btnPlay").disabled = !isTurn; document.getElementById("btnPass").disabled = !isTurn || !currentState?.lastPlay || currentState?.requireThreeDiamond; }
-
-    function applyEndPayload(d) {
-      document.getElementById("endOverlay").style.display = "flex";
-      document.getElementById("winTitle").textContent = d.winnerName === "TIDAK ADA" ? "TIDAK ADA MENANG!" : `${d.winnerName} JUARA 1!`;
-      document.getElementById("winReason").textContent = d.reason || "";
-      document.getElementById("summaryBody").innerHTML = (d.summary || []).map((s, idx) => `<tr><td>#${idx + 1}</td><td>${escapeHtml(s.name)} (${s.userId})</td><td>${s.remaining}</td><td>${s.deltaText}</td></tr>`).join("");
-      const total = d.totalPlayers ?? (d.summary || []).length ?? 0;
-      document.getElementById("playAgainStatusText").textContent = `Play Again: ${d.votesCount ?? 0} / ${total} Pemain Setuju`;
-      document.getElementById("playAgainNamesText").textContent = (d.votedNames && d.votedNames.length) ? `Setuju: ${d.votedNames.join(", ")}` : "Belum ada yang setuju";
-      const btn = document.getElementById("btnPlayAgain");
-      const alreadyVoted = (d.votedNames || []).includes(myProfile?.name);
-      btn.disabled = !!alreadyVoted || total < 2;
-      btn.textContent = alreadyVoted ? "Menunggu Pemain Lain..." : "Play Again (Setuju)";
-      syncClientAfterMatch();
-    }
-
-    socket.on("presenceUpdate", ({ online }) => renderOnlineCount(online));
-    socket.on("rankQueueUpdate", ({ count }) => renderRankSlots(count));
-    socket.on("sfxEvent", ({ type, by, message }) => { playSfx(type, by); if (type === "FREE_TURN" && message) showToast(message, true); });
-    socket.on("wellPlayedEvent", ({ name }) => showWellPlayedBubble(name));
-    socket.on("accountBanned", (ban) => { showBanBox(ban); logoutAccount(); showToast("Akun Anda sedang dibanned oleh admin."); });
-    socket.on("accountDeleted", () => { logoutAccount(); showToast("Akun berhasil dihapus permanen.", true); });
-    socket.on("accountUpdated", ({ profile, message }) => {
-      myProfile = { ...myProfile, ...profile };
-      if (savedCred && profile?.name) { savedCred.username = profile.name; localStorage.setItem("rem_auth_cred", JSON.stringify(savedCred)); }
-      updateProfileBadge();
-      showToast(message || "Profil diperbarui.", true);
-    });
-    socket.on("authSuccess", ({ profile, activeRoomCode: rCode, roomStarted }) => {
-      clearTimeout(authRetryTimer); showBanBox(null);
-      myProfile = profile; activeRoomCode = rCode || null; updateProfileBadge();
-      document.getElementById("authSubmitBtn").disabled = false; document.getElementById("authOtp").value = "";
-      if (activeRoomCode) {
-        document.getElementById("roomInfoBadge").textContent = `Room: ${activeRoomCode}`;
-        document.getElementById("displayRoomCode").textContent = activeRoomCode;
-        if (roomStarted) document.getElementById("menuOverlay").style.display = "none";
-        else showMenuSection("lobbyBox");
-      } else showMenuSection("mainMenuBox");
-    });
-    socket.on("authError", (m) => {
-      clearTimeout(authRetryTimer); autoLoginSent = false; document.getElementById("authSubmitBtn").disabled = false;
-      if (m && typeof m === "object" && m.ban) { showBanBox(m.ban); setWsNote(m.message || "Akun dibanned.", true); showToast(m.message || "Akun dibanned."); }
-      else { setWsNote(m, true); showToast(m); }
-    });
-    socket.on("forceLogout", () => { if (localStorage.getItem("rem_auth_cred")) location.reload(); });
-    socket.on("roomCreated", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
-    socket.on("roomJoined", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
-    socket.on("lobbyUpdate", d => {
-      document.getElementById("displayRoomCode").textContent = d.roomCode;
-      document.getElementById("waitStatus").textContent = `Min 2, Max 4 Pemain (${d.players.length}/4)`;
-      document.getElementById("playerList").innerHTML = d.players.map(p => `<li><span>${escapeHtml(p.name)}</span><span>${p.userId === d.hostUserId ? "Host" : "Siap"}</span></li>`).join("");
-      const btn = document.getElementById("startRoomBtn"); btn.style.display = d.hostUserId === myProfile?.userId ? "block" : "none"; btn.disabled = d.players.length < 2;
-    });
-    socket.on("gameState", st => {
-      currentState = st; activeRoomCode = st.roomCode; preStartUntil = st.preStartUntil || 0; turnDeadline = st.turnDeadline || Date.now() + 15000;
-      document.getElementById("menuOverlay").style.display = "none"; document.getElementById("endOverlay").style.display = "none"; document.getElementById("endBanner3s").style.display = "none";
-      document.getElementById("roomInfoBadge").textContent = `Room: ${st.roomCode}`;
-      const inPre = Date.now() < preStartUntil;
-      document.getElementById("turnBannerText").textContent = inPre ? "Jeda awal sebelum buang kartu..." : (st.turnUserId === st.myUserId ? "Giliranmu!" : `Giliran ${st.turnName}`);
-      const remEl = document.getElementById("remWarning");
-      remEl.style.display = st.remActive ? "block" : "none";
-      if (st.remActive) {
-        const holder = (st.playersInfo || []).find(p => p.userId === st.remHolderUserId);
-        remEl.textContent = holder ? `REM AKTIF (${holder.name})! Tetap aktif sampai ${holder.name} buang kartu lagi.` : "REM AKTIF! Kartu 2 kembang apa pun bisa melawan, atau Bom 4 of a kind / 5+ seri flush";
+        const r = await fetch("/api/auth/send-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ purpose: "FORGOT_PASSWORD", identifier })
+        });
+        const d = await r.json().catch(() => ({}));
+        showToast(d.ok ? `Kode OTP dikirim ke ${d.maskedEmail || "email pemilik"}.` : (d.error || "Gagal kirim OTP."), !d.ok);
+      } finally {
+        btn.disabled = false;
       }
-      document.getElementById("opponentsBar").innerHTML = (st.playersInfo || []).filter(p => p.userId !== st.myUserId).map(p => `<div class="opponent ${p.isTurn ? "active-turn" : ""}">${escapeHtml(p.name)}<div class="opp-cards">${p.cardCount}</div></div>`).join("");
-      const top = (st.tablePile || []).slice(-1)[0];
-      document.getElementById("playedArea").innerHTML = top ? `<div class="pile-layer"><div class="pile-row">${top.cards.map(c => `<div class="card mini-pile ${c.suit === "♦" || c.suit === "♥" ? "red" : "black"}">${c.rank}<div class="suit-big">${c.suit}</div></div>`).join("")}</div><div class="pile-badge">${escapeHtml(top.by)}</div></div>` : `<span style="opacity:0.5;font-size:0.85rem;">Meja kosong</span>`;
-      syncHandOrderWithServer(st.myHand || []); renderHand(); updateActionButtons();
-      clearTimeout(autoSkipTimer);
-      if (autoSkipEnabled && !inPre && st.turnUserId === st.myUserId && st.lastPlay && !st.requireThreeDiamond && !st.remActive) autoSkipTimer = setTimeout(passTurn, 2000);
-    });
-    socket.on("gameError", m => showToast(m));
-    socket.on("roomError", m => { showToast(m); goToMainMenuImmediate(); });
-    socket.on("leaderboardData", ({ list, page, totalPages }) => { currentLbPage = page; totalLbPages = totalPages; document.getElementById("lbTableBody").innerHTML = (list || []).map((x, i) => `<tr><td>#${(page - 1) * 10 + i + 1}</td><td>${escapeHtml(x.username)}<span style="display:block;font-size:0.7rem;color:#a5d6a7;">ID: ${x.userId}</span></td><td>${x.wins}/${x.losses}</td><td><b>${x.rankPoints}</b></td></tr>`).join("") || `<tr><td colspan="4">Belum ada data</td></tr>`; document.getElementById("lbPageInfo").textContent = `Hal ${page} / ${totalPages}`; });
-    socket.on("searchPlayerResult", p => { document.getElementById("searchResultArea").innerHTML = renderStatCardHtml(p); });
-    socket.on("myStatsData", p => { document.getElementById("myStatsContent").innerHTML = renderStatCardHtml(p); if (p && myProfile) { myProfile = { ...myProfile, rankPoints: p.rankPoints, creditScore: p.creditScore, wins: p.wins, losses: p.losses, email: p.email || myProfile.email }; updateProfileBadge(); } });
-    socket.on("playAgainUpdate", ({ votesCount, totalPlayers, votedNames }) => {
-      document.getElementById("playAgainStatusText").textContent = `Play Again: ${votesCount} / ${totalPlayers} Pemain Setuju`;
-      document.getElementById("playAgainNamesText").textContent = (votedNames && votedNames.length) ? `Setuju: ${votedNames.join(", ")}` : "Belum ada yang setuju";
-    });
-    socket.on("gameEndedDelayed", d => {
-      syncClientAfterMatch();
-      document.getElementById("bannerTitle").textContent = d.isBom ? `KENA BOM! ${d.winnerName} MENANG!` : `${d.winnerName} MENANG!`;
-      document.getElementById("bannerSub").textContent = d.reason || "";
-      document.getElementById("endBanner3s").style.display = "flex";
-      setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000);
-    });
-    socket.on("gameEnded", applyEndPayload);
+    }
+
+    async function submitResetPassword() {
+      const identifier = document.getElementById("fpIdent").value.trim();
+      const otp = document.getElementById("fpOtp").value.trim();
+      const newPassword = document.getElementById("fpNewPass").value;
+      const btn = document.getElementById("btnResetPass");
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ identifier, otp, newPassword })
+        });
+        const d = await r.json().catch(() => ({}));
+        showToast(d.message || d.error || "Selesai", !d.ok);
+        if (d.ok) {
+          localStorage.removeItem("rem_auth_cred");
+          document.getElementById("fpOtp").value = "";
+          document.getElementById("fpNewPass").value = "";
+          document.getElementById("forgotBox").style.display = "none";
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function sendRegisterOtp() {
+      const username = document.getElementById("regUser").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      const btn = document.getElementById("btnSendRegOtp");
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/auth/send-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ purpose: "REGISTER", username, email })
+        });
+        const d = await r.json().catch(() => ({}));
+        showToast(d.ok ? "Kode OTP registrasi terkirim ke email." : (d.error || "Gagal kirim OTP."), !d.ok);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function sendWs(event, data = {}) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event, data }));
+    }
+
+    function connectWs(onOpenCb) {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws?sid=${encodeURIComponent(sid)}`);
+
+      ws.onopen = () => {
+        document.getElementById("authStatus").textContent = "Terhubung ke server.";
+        if (onOpenCb) onOpenCb();
+      };
+
+      ws.onclose = () => {
+        document.getElementById("authStatus").textContent = "Koneksi terputus, mencoba ulang...";
+        setTimeout(() => connectWs(), 2000);
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        const { event, data } = msg || {};
+
+        if (event === "serverVersion") {
+          if (clientVersion && data?.version && clientVersion !== data.version) {
+            location.reload();
+            return;
+          }
+          clientVersion = data?.version || null;
+        } else if (event === "presenceUpdate") {
+          document.getElementById("badgeOnline").textContent = `Online: ${data?.online ?? 0}`;
+        } else if (event === "rankQueueUpdate") {
+          document.getElementById("queueCount").textContent = data?.count ?? 0;
+        } else if (event === "authError") {
+          showToast(data, true);
+        } else if (event === "authSuccess") {
+          profile = data.profile;
+          document.getElementById("authOverlay").style.display = "none";
+          document.getElementById("appMain").style.display = "block";
+          document.getElementById("topActions").style.display = "flex";
+          updateTopBadges();
+          if (data.activeRoomCode) {
+            currentRoomCode = data.activeRoomCode;
+            document.getElementById("badgeRoom").textContent = `Room: ${currentRoomCode}`;
+            if (data.roomStarted) {
+              document.getElementById("lobbyPanel").style.display = "none";
+              document.getElementById("gamePanel").style.display = "block";
+            }
+          }
+        } else if (event === "forceLogout") {
+          localStorage.removeItem("rem_auth_cred");
+          profile = null;
+          currentRoomCode = null;
+          gameState = null;
+          document.getElementById("appMain").style.display = "none";
+          document.getElementById("topActions").style.display = "none";
+          document.getElementById("authOverlay").style.display = "flex";
+          const reasonMap = {
+            PASSWORD_CHANGED: "Password diubah. Sesi di perangkat ini telah di-logout.",
+            REMOTE_LOGOUT: "Akun di-logout dari semua perangkat lewat email keamanan.",
+            BANNED: "Akun Anda sedang dibanned."
+          };
+          showToast(reasonMap[data] || "Sesi berakhir.", true);
+        } else if (event === "accountBanned") {
+          localStorage.removeItem("rem_auth_cred");
+          showToast(`Akun dibanned: ${data?.reason || "Pelanggaran aturan"}`, true);
+          location.reload();
+        } else if (event === "accountUpdated") {
+          if (data?.profile?.name && profile) profile.name = data.profile.name;
+          if (data?.profile?.email && profile) profile.email = data.profile.email;
+          updateTopBadges();
+          showToast(data?.message || "Akun diperbarui.", false);
+        } else if (event === "accountDeleted") {
+          localStorage.removeItem("rem_auth_cred");
+          showToast("Akun berhasil dihapus.", false);
+          location.reload();
+        } else if (event === "roomCreated" || event === "roomJoined") {
+          currentRoomCode = data.roomCode;
+          document.getElementById("badgeRoom").textContent = `Room: ${currentRoomCode}`;
+        } else if (event === "roomError" || event === "gameError") {
+          showToast(data, true);
+        } else if (event === "lobbyUpdate") {
+          currentRoomCode = data.roomCode;
+          isHost = data.hostUserId === profile?.userId;
+          document.getElementById("badgeRoom").textContent = `Room: ${data.roomCode}`;
+          document.getElementById("lobbyPlayers").textContent = `Room ${data.roomCode}: ${(data.players || []).map((p) => p.name).join(", ")}`;
+          document.getElementById("btnStartRoom").style.display = isHost ? "inline-block" : "none";
+        } else if (event === "gameState") {
+          gameState = data;
+          currentRoomCode = data.roomCode;
+          document.getElementById("badgeRoom").textContent = `Room: ${data.roomCode}`;
+          document.getElementById("lobbyPanel").style.display = "none";
+          document.getElementById("gamePanel").style.display = "block";
+          renderGame();
+        } else if (event === "sfxEvent") {
+          if (data?.message) showToast(data.message, false);
+        } else if (event === "wellPlayedEvent") {
+          showToast(`${data?.name || "Pemain"}: Well Played!`, false);
+        } else if (event === "gameEndedDelayed" || event === "gameEnded") {
+          showEndModal(data);
+        } else if (event === "playAgainUpdate") {
+          document.getElementById("voteInfo").textContent = `Setuju main lagi: ${data.votesCount}/${data.totalPlayers} (${(data.votedNames || []).join(", ") || "-"})`;
+        } else if (event === "leaderboardData") {
+          document.getElementById("lbBody").innerHTML = (data.list || []).map((p, i) => `<tr><td>${i + 1}</td><td>${p.username}</td><td>${p.rankPoints}</td><td>${p.wins}/${p.losses}</td></tr>`).join("");
+        }
+      };
+    }
+
+    function submitLogin() {
+      const username = document.getElementById("loginUser").value.trim();
+      const password = document.getElementById("loginPass").value;
+      localStorage.setItem("rem_auth_cred", JSON.stringify({ username, password }));
+      connectWs(() => sendWs("loginAccount", { username, password }));
+    }
+
+    function submitRegister() {
+      const username = document.getElementById("regUser").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      const otp = document.getElementById("regOtp").value.trim();
+      const password = document.getElementById("regPass").value;
+      connectWs(() => sendWs("registerAccount", { username, email, otp, password }));
+    }
+
+    function updateTopBadges() {
+      if (!profile) return;
+      document.getElementById("badgeUser").textContent = `Akun: ${profile.name} (#${profile.userId})`;
+      document.getElementById("badgeStats").textContent = `Rank: ${profile.rankPoints} | Kredit: ${profile.creditScore}`;
+    }
+
+    function joinRankQueue() {
+      sendWs("joinRankQueue");
+      document.getElementById("btnJoinQueue").disabled = true;
+      document.getElementById("btnCancelQueue").disabled = false;
+    }
+
+    function cancelRankQueue() {
+      sendWs("cancelRankQueue");
+      document.getElementById("btnJoinQueue").disabled = false;
+      document.getElementById("btnCancelQueue").disabled = true;
+    }
+
+    function createCustomRoom() { sendWs("createCustomRoom"); }
+    function joinCustomRoom() { sendWs("joinCustomRoom", document.getElementById("joinRoomCode").value.trim()); }
+    function startCustomRoom() { sendWs("requestStartRoom"); }
+    function sendWellPlayed() { sendWs("wellPlayed"); }
+    function surrenderAndLeave() {
+      sendWs("surrenderAndLeave");
+      document.getElementById("gamePanel").style.display = "none";
+      document.getElementById("lobbyPanel").style.display = "block";
+      document.getElementById("badgeRoom").textContent = "Room: -";
+    }
+
+    function renderGame() {
+      if (!gameState) return;
+      const isMyTurn = gameState.turnUserId === profile?.userId;
+      document.getElementById("turnInfo").textContent = isMyTurn ? "Giliran KAMU!" : `Giliran: ${gameState.turnName || "-"}`;
+      document.getElementById("playersBar").innerHTML = (gameState.playersInfo || []).map((p) => `<div class="p-chip ${p.isTurn ? "turn" : ""}">${p.name} (${p.cardCount} kartu)</div>`).join("");
+
+      const topPile = (gameState.tablePile || []).slice(-1)[0];
+      document.getElementById("tableStatus").textContent = topPile ? `Kartu terakhir oleh ${topPile.by}` : (gameState.requireThreeDiamond ? "Ronde pertama: wajib buang 3♦" : "Meja bebas");
+      document.getElementById("tableCards").innerHTML = (topPile?.cards || []).map((c) => `<div class="card-btn ${["♥","♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`).join("");
+
+      renderHand();
+      document.getElementById("btnPlay").disabled = !isMyTurn;
+      document.getElementById("btnPass").disabled = !isMyTurn || !gameState.lastPlay || gameState.requireThreeDiamond;
+
+      if (autoSkip && isMyTurn && gameState.lastPlay && !gameState.requireThreeDiamond) {
+        passTurn();
+      }
+    }
+
+    function renderHand() {
+      const hand = gameState?.myHand || [];
+      document.getElementById("myHand").innerHTML = hand.map((c) => {
+        const isRed = c.suit === "♥" || c.suit === "♦";
+        const isSel = selectedIds.has(c.id);
+        return `<button type="button" class="card-btn ${isRed ? "red" : ""} ${isSel ? "selected" : ""}" onclick="toggleCard('${c.id}')"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></button>`;
+      }).join("");
+    }
+
+    function toggleCard(id) {
+      if (selectedIds.has(id)) selectedIds.delete(id);
+      else selectedIds.add(id);
+      renderHand();
+    }
+
+    function playSelected() {
+      if (!selectedIds.size) return showToast("Pilih kartu dulu.");
+      sendWs("playCards", { cardIds: Array.from(selectedIds) });
+      selectedIds.clear();
+    }
+
+    function passTurn() {
+      selectedIds.clear();
+      sendWs("passTurn");
+    }
+
+    function toggleAutoSkip() {
+      autoSkip = !autoSkip;
+      document.getElementById("btnAutoSkip").textContent = `Auto-Skip: ${autoSkip ? "ON" : "OFF"}`;
+    }
+
+    function showEndModal(data) {
+      document.getElementById("endTitle").textContent = `Pemenang: ${data.winnerName || "-"}`;
+      document.getElementById("endReason").textContent = data.reason || "";
+      document.getElementById("endBody").innerHTML = (data.summary || []).map((s) => `<tr><td>${s.name}</td><td>${s.remaining}</td><td>${s.deltaText}</td></tr>`).join("");
+      document.getElementById("voteInfo").textContent = `Setuju main lagi: ${data.votesCount || 0}/${data.totalPlayers || 0}`;
+      openModal("endModal");
+    }
+
+    function votePlayAgain() {
+      document.getElementById("btnVoteAgain").disabled = true;
+      sendWs("votePlayAgain");
+    }
+
+    function leaveFinishedRoom() {
+      closeModal("endModal");
+      document.getElementById("btnVoteAgain").disabled = false;
+      sendWs("leaveRoomNow");
+      document.getElementById("gamePanel").style.display = "none";
+      document.getElementById("lobbyPanel").style.display = "block";
+      document.getElementById("badgeRoom").textContent = "Room: -";
+    }
+
+    function openAccountModal() {
+      document.getElementById("accNewUser").value = profile?.name || "";
+      openModal("accountModal");
+    }
+
+    function openLeaderboardModal() {
+      sendWs("getLeaderboard", { page: 1 });
+      openModal("leaderboardModal");
+    }
+
+    function updateUsername() { sendWs("updateUsername", { newUsername: document.getElementById("accNewUser").value.trim() }); }
+    function changePassword() { sendWs("changePassword", { oldPassword: document.getElementById("accOldPass").value, newPassword: document.getElementById("accNewPass").value }); }
+
+    async function sendAccountOtp(purpose) {
+      const payload = { purpose, userId: profile?.userId };
+      if (purpose === "CHANGE_EMAIL") payload.email = document.getElementById("accNewEmail").value.trim();
+      const r = await fetch("/api/auth/send-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const d = await r.json().catch(() => ({}));
+      showToast(d.ok ? "Kode OTP terkirim." : (d.error || "Gagal kirim OTP."), !d.ok);
+    }
+
+    function changeEmail() { sendWs("changeEmail", { newEmail: document.getElementById("accNewEmail").value.trim(), otp: document.getElementById("accEmailOtp").value.trim() }); }
+    function deleteAccount() { sendWs("deleteAccount", { otp: document.getElementById("accDelOtp").value.trim() }); }
+
+    async function logoutManual() {
+      localStorage.removeItem("rem_auth_cred");
+      if (profile?.name) {
+        await fetch("/api/session/offline", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: profile.name, sid }) }).catch(() => {});
+      }
+      location.reload();
+    }
 
     setInterval(() => {
-      if (!currentState?.started) return;
-      const now = Date.now();
-      if (preStartUntil && now < preStartUntil) {
-        const rem = Math.max(0, Math.ceil((preStartUntil - now) / 1000));
-        const el = document.getElementById("turnTimerText"); el.textContent = `Jeda ${rem}s`; el.style.background = "#0284c7";
-        document.getElementById("turnBannerText").textContent = "Jeda awal sebelum buang kartu..."; updateActionButtons(); return;
+      if (ws && ws.readyState === 1) {
+        sendWs("ping");
+        if (gameState?.turnDeadline) {
+          const left = Math.max(0, Math.ceil((gameState.turnDeadline - Date.now()) / 1000));
+          document.getElementById("timerBadge").textContent = `${left}s`;
+        }
       }
-      if (preStartUntil && now >= preStartUntil) { preStartUntil = 0; document.getElementById("turnBannerText").textContent = currentState.turnUserId === currentState.myUserId ? "Giliranmu!" : `Giliran ${currentState.turnName}`; updateActionButtons(); }
-      if (!turnDeadline) return;
-      const rem = Math.max(0, Math.ceil((turnDeadline - now) / 1000));
-      const el = document.getElementById("turnTimerText"); el.textContent = rem + "s"; el.style.background = rem <= 5 ? "#b71c1c" : "#2e7d32";
-      if (rem === 0 && !netReloadPending) socket.emit("ping");
-    }, 250);
-    setInterval(refreshPresenceHttp, 8000);
+    }, 1000);
 
-    function showNetworkLoading(show) { let el = document.getElementById("netLoadingOverlay"); if (!el) { el = document.createElement("div"); el.id = "netLoadingOverlay"; el.className = "overlay"; el.style.zIndex = "220"; el.innerHTML = '<div class="box"><h2>Loading network...</h2><p>Menyesuaikan koneksi jaringan...</p></div>'; document.body.appendChild(el); } el.style.display = show ? "flex" : "none"; }
-    function markOfflineBeacon() { if (!myProfile?.name) return; navigator.sendBeacon("/api/session/offline", new Blob([JSON.stringify({ username: myProfile.name, sid })], { type: "application/json" })); }
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { wasAwayFromGame = true; markOfflineBeacon(); } else if (wasAwayFromGame && myProfile) location.reload(); });
-    window.addEventListener("pagehide", markOfflineBeacon);
-    window.addEventListener("pageshow", e => { if (e.persisted && myProfile) location.reload(); });
-    window.addEventListener("offline", () => { netReloadPending = true; markOfflineBeacon(); showNetworkLoading(true); });
-    window.addEventListener("online", () => { showNetworkLoading(true); setTimeout(() => location.reload(), 400); });
-    navigator.connection?.addEventListener("change", () => { netReloadPending = true; showNetworkLoading(true); setTimeout(() => { if (navigator.onLine) location.reload(); }, 600); });
-    window.addEventListener("load", () => { try { savedCred = JSON.parse(localStorage.getItem("rem_auth_cred") || "null"); if (savedCred?.username) document.getElementById("authUsername").value = savedCred.username; } catch {} bindWS(); });
+    connectWs();
   </script>
 </body>
 </html>
