@@ -1,4 +1,4 @@
-const BUILD_VER = "pantura-remi-2026.12.23-r7";
+const BUILD_VER = "pantura-remi-2026.12.23-r9";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -45,13 +45,26 @@ const YUKI_HTML = `<!DOCTYPE html>
   <title>Yuki Admin — Pantura Remi</title>
   <style>
     body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-    .card { max-width: 980px; margin: 0 auto 16px; background: #1e293b; border-radius: 12px; padding: 16px; }
-    input, select, button { padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; margin: 4px 2px; }
+    .card { max-width: 1220px; margin: 0 auto 16px; background: #1e293b; border-radius: 12px; padding: 16px; border: 1px solid #334155; }
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .stat { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px 14px; font-weight: 700; }
+    input, select, button { padding: 7px 10px; border-radius: 8px; border: 1px solid #475569; margin: 2px; font-size: 0.82rem; }
+    input, select { background: #f8fafc; color: #0f172a; }
     button { background: #22c55e; color: #052e16; font-weight: 700; cursor: pointer; }
+    .info { background: #0ea5e9; color: #fff; }
+    .warn { background: #f59e0b; color: #0f172a; }
     .danger { background: #ef4444; color: #fff; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { border-bottom: 1px solid #334155; padding: 8px; text-align: left; }
-    #notice { position: fixed; top: 14px; right: 14px; background: #0ea5e9; color: #fff; padding: 10px 14px; border-radius: 8px; display: none; }
+    .ghost { background: #334155; color: #f8fafc; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { border-bottom: 1px solid #334155; padding: 8px 6px; text-align: left; vertical-align: middle; }
+    .dot-on { display: inline-flex; align-items: center; gap: 6px; color: #4ade80; font-weight: 700; }
+    .dot-on::before { content: ""; width: 9px; height: 9px; border-radius: 999px; background: #22c55e; }
+    .dot-off { display: inline-flex; align-items: center; gap: 6px; color: #f87171; font-weight: 700; }
+    .dot-off::before { content: ""; width: 9px; height: 9px; border-radius: 999px; background: #ef4444; }
+    .modal { position: fixed; inset: 0; background: rgba(2,6,23,0.8); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-box { width: 100%; max-width: 440px; background: #0f172a; border: 1px solid #475569; border-radius: 12px; padding: 16px; }
+    .modal-box input, .modal-box select { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+    #notice { position: fixed; top: 14px; right: 14px; background: #0ea5e9; color: #fff; padding: 10px 14px; border-radius: 8px; display: none; z-index: 90; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -63,19 +76,69 @@ const YUKI_HTML = `<!DOCTYPE html>
     <button onclick="loginAdmin()">Masuk</button>
   </div>
   <div class="card" id="dash" style="display:none;">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
-      <h2>Dashboard Player</h2>
-      <button class="danger" id="logoutBtn" style="display:none;" onclick="logoutAdmin()">Logout</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <h2 style="margin:0;">Dashboard Player</h2>
+      <div>
+        <button class="info" onclick="loadPlayers()">Refresh</button>
+        <button class="danger" id="logoutBtn" style="display:none;" onclick="logoutAdmin()">Logout Admin</button>
+      </div>
     </div>
-    <button onclick="loadPlayers()">Refresh</button>
-    <table><thead><tr><th>UserID</th><th>Nickname</th><th>Rank</th><th>Kredit</th><th>W/L</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="tbody"></tbody></table>
+    <div class="stats">
+      <div class="stat">Total Online: <span id="statOnline">0</span></div>
+      <div class="stat">Total Terdaftar: <span id="statTotal">0</span></div>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>UserID</th><th>Nickname</th><th>Email</th><th>Rank</th><th>Kredit</th><th>W/L</th><th>Status</th><th>Ban</th><th>Aksi</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
   </div>
+
+  <div class="modal" id="editModal">
+    <div class="modal-box">
+      <h3 style="margin:0 0 10px;">Edit Akun Player</h3>
+      <input id="edDocId" type="hidden" />
+      <input id="edUserId" disabled placeholder="UserID" />
+      <input id="edNick" placeholder="Nickname" />
+      <input id="edEmail" placeholder="Email" />
+      <input id="edRank" type="number" placeholder="Rank Points" />
+      <input id="edCredit" type="number" placeholder="Credit Score" />
+      <input id="edPass" type="password" placeholder="Password baru (kosongkan jika tidak diganti)" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="ghost" onclick="closeEditModal()">Batal</button>
+        <button onclick="saveEditPlayer()">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="banModal">
+    <div class="modal-box">
+      <h3 style="margin:0 0 10px;">Ban Player</h3>
+      <input id="banUserId" type="hidden" />
+      <input id="banNick" disabled />
+      <select id="banUnit">
+        <option value="minutes">Menit</option>
+        <option value="hours" selected>Jam</option>
+        <option value="days">Hari</option>
+        <option value="permanent">Permanen</option>
+      </select>
+      <input id="banAmount" type="number" min="1" value="24" placeholder="Durasi" />
+      <input id="banReason" placeholder="Alasan ban" value="Pelanggaran aturan" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="ghost" onclick="closeBanModal()">Batal</button>
+        <button class="warn" onclick="submitBanPlayer()">Terapkan Ban</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let token = localStorage.getItem("yuki_token") || "";
+    let playersCache = [];
     function notify(msg, err = false) {
       const el = document.getElementById("notice");
       el.textContent = msg; el.style.background = err ? "#ef4444" : "#16a34a"; el.style.display = "block";
-      setTimeout(() => el.style.display = "none", 3000);
+      clearTimeout(notify._t); notify._t = setTimeout(() => el.style.display = "none", 3200);
     }
     async function loginAdmin() {
       const r = await fetch("/api/admin/login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ username: admUser.value, password: admPass.value }) });
@@ -89,11 +152,67 @@ const YUKI_HTML = `<!DOCTYPE html>
       const r = await fetch("/api/admin/players", { headers: { Authorization: "Bearer " + token } });
       if (r.status === 401) return logoutAdmin();
       const d = await r.json().catch(() => ({}));
-      tbody.innerHTML = (d.players || []).map(p => \`<tr data-doc="\${p.docId}">
-        <td>\${p.userId}</td><td>\${p.username}</td><td>\${p.rankPoints}</td><td>\${p.creditScore}</td>
-        <td>\${p.wins}/\${p.losses}</td><td>\${p.ban ? "BANNED" : (p.online ? "Online" : "Offline")}</td>
-        <td><button class="danger" onclick="delPlayer(this,'\${p.userId}','\${p.username}')">Hapus</button></td>
+      playersCache = d.players || [];
+      statOnline.textContent = String(playersCache.filter(p => p.online).length);
+      statTotal.textContent = String(playersCache.length);
+      tbody.innerHTML = playersCache.map(p => \`<tr data-doc="\${p.docId}">
+        <td>\${p.userId}</td>
+        <td>\${p.username}</td>
+        <td>\${p.email || "-"}</td>
+        <td>\${p.rankPoints}</td>
+        <td>\${p.creditScore}</td>
+        <td>\${p.wins}/\${p.losses}</td>
+        <td><span class="\${p.online ? "dot-on" : "dot-off"}">\${p.online ? "Online" : "Offline"}</span></td>
+        <td>\${p.ban ? (p.ban.permanent ? "PERMANEN" : "BANNED") : "-"}</td>
+        <td>
+          <button class="info" onclick="openEditModal('\${p.userId}')">Edit</button>
+          <button class="ghost" onclick="logoutAllPlayer('\${p.userId}','\${p.username}')">Logout All</button>
+          \${p.ban ? \`<button onclick="unbanPlayer('\${p.userId}','\${p.username}')">Unban</button>\` : \`<button class="warn" onclick="openBanModal('\${p.userId}','\${p.username}')">Ban</button>\`}
+          <button class="danger" onclick="delPlayer(this,'\${p.userId}','\${p.username}')">Hapus</button>
+        </td>
       </tr>\`).join("");
+    }
+    function openEditModal(userId) {
+      const p = playersCache.find(x => x.userId === userId); if (!p) return;
+      edDocId.value = p.docId; edUserId.value = p.userId; edNick.value = p.username; edEmail.value = p.email || "";
+      edRank.value = p.rankPoints; edCredit.value = p.creditScore; edPass.value = "";
+      editModal.style.display = "flex";
+    }
+    function closeEditModal() { editModal.style.display = "none"; }
+    async function saveEditPlayer() {
+      const r = await fetch("/api/admin/players/update", {
+        method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
+        body: JSON.stringify({ docId: edDocId.value, userId: edUserId.value, username: edNick.value, email: edEmail.value, rankPoints: Number(edRank.value), creditScore: Number(edCredit.value), newPassword: edPass.value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal update", true);
+      notify("Akun diperbarui"); closeEditModal(); loadPlayers();
+    }
+    function openBanModal(userId, username) {
+      banUserId.value = userId; banNick.value = username; banUnit.value = "hours"; banAmount.value = "24"; banReason.value = "Pelanggaran aturan";
+      banModal.style.display = "flex";
+    }
+    function closeBanModal() { banModal.style.display = "none"; }
+    async function submitBanPlayer() {
+      const r = await fetch("/api/admin/players/ban", {
+        method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
+        body: JSON.stringify({ userId: banUserId.value, username: banNick.value, unit: banUnit.value, amount: Number(banAmount.value), reason: banReason.value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal ban", true);
+      notify("Ban diterapkan"); closeBanModal(); loadPlayers();
+    }
+    async function unbanPlayer(userId, username) {
+      const r = await fetch("/api/admin/players/unban", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify("Gagal unban", true);
+      notify("Ban dicabut"); loadPlayers();
+    }
+    async function logoutAllPlayer(userId, username) {
+      const r = await fetch("/api/admin/players/logout-all", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify("Gagal logout semua perangkat", true);
+      notify("Semua perangkat di-logout"); loadPlayers();
     }
     async function delPlayer(btn, userId, username) {
       const tr = btn.closest("tr"); if (btn) btn.disabled = true;
@@ -456,15 +575,15 @@ export class RemRoomDO {
     if (!cards.length) return null;
     const sorted = [...cards].sort((a, b) => a.power - b.power);
     if (sorted.length === 1) return { type: "SINGLE", label: "Single Card", len: 1, top: sorted[0].power, suit: sorted[0].suit, rank: sorted[0].rank, cards: sorted };
-    if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", label: "Tris", len: 3, top: sorted[2].power, cards: sorted };
-    if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", label: "Forth", len: 4, top: sorted[3].power, cards: sorted };
+    if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", label: `Tris ${sorted[0].rank}`, len: 3, top: sorted[2].power, rank: sorted[0].rank, cards: sorted };
+    if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", label: "Forth", len: 4, top: sorted[3].power, rank: sorted[0].rank, cards: sorted };
     if (sorted.length === 5) {
       const counts = new Map(); for (const c of sorted) counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
       if (counts.size === 2) {
         let tripleRank = null, pairRank = null;
         for (const [rk, cnt] of counts.entries()) { if (cnt === 3) tripleRank = rk; if (cnt === 2) pairRank = rk; }
         if (tripleRank && pairRank && RANKS.indexOf(tripleRank) > RANKS.indexOf(pairRank)) {
-          return { type: "FULL_HOUSE", label: "Full House", len: 5, top: Math.max(...sorted.filter((c) => c.rank === tripleRank).map((c) => c.power)), cards: sorted };
+          return { type: "FULL_HOUSE", label: "Full House", len: 5, top: Math.max(...sorted.filter((c) => c.rank === tripleRank).map((c) => c.power)), rank: tripleRank, cards: sorted };
         }
       }
     }
@@ -472,7 +591,7 @@ export class RemRoomDO {
       const rIdx = sorted.map((c) => RANKS.indexOf(c.rank));
       if (rIdx.every((v, i) => i === 0 || v === rIdx[i - 1] + 1)) {
         const isFlush = sorted.every((c) => c.suit === sorted[0].suit);
-        return { type: isFlush ? "STRAIGHT_FLUSH" : "STRAIGHT", label: isFlush ? "Seri Flush" : "Seri", len: sorted.length, top: sorted[sorted.length - 1].power, cards: sorted };
+        return { type: isFlush ? "STRAIGHT_FLUSH" : "STRAIGHT", label: isFlush ? `Seri Flush ${sorted.length}` : `Seri ${sorted.length}`, len: sorted.length, top: sorted[sorted.length - 1].power, cards: sorted };
       }
     }
     return null;
@@ -481,14 +600,15 @@ export class RemRoomDO {
   canBeat(combo, lastPlay, room) {
     const curPlayer = room?.players[room.turnIdx];
     if (curPlayer && room?.freeDiscardForKey === curPlayer.key) return true;
-    if (room?.remActive && room.remHolderKey === curPlayer?.key) {
-      return ["SINGLE", "TRIPLE", "FULL_HOUSE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
+    if (room?.remActive) {
+      const isBomb = combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5);
+      if (room.remHolderKey === curPlayer?.key) return isBomb || ["SINGLE", "TRIPLE", "FULL_HOUSE", "STRAIGHT"].includes(combo.type);
+      return isBomb;
     }
     if (!lastPlay) return true;
     if (lastPlay.type === "SINGLE" && lastPlay.rank === "2") {
       return (combo.type === "SINGLE" && combo.rank === "2") || combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5);
     }
-    if (room?.remActive && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return true;
     if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") {
       if (combo.rank === "2") return combo.top > lastPlay.top;
       return combo.suit === lastPlay.suit && combo.top > lastPlay.top;
@@ -514,7 +634,7 @@ export class RemRoomDO {
     room.playAgainVotes = []; room.requireThreeDiamond = !isRematch; room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {};
     room.hands = this.dealWithRareRem4(room.players);
     room.turnIdx = this.pickFirstStarterIdx(room, isRematch, opts.starterKey);
-    room.preStartUntil = Date.now() + 30000;
+    room.preStartUntil = Date.now() + 15000;
     room.turnDeadline = room.preStartUntil + 15000;
     this.broadcastRoomState(room);
   }
@@ -539,20 +659,21 @@ export class RemRoomDO {
         disconnected: Boolean(room.disconnectDeadlines?.[p.key]),
       };
     });
+    const remHolderName = room.players.find((x) => x.key === room.remHolderKey)?.name || null;
     for (const p of room.players) {
-      this.emitToUser(p.key, "gameState", { roomCode: room.code, mode: room.mode, allowRematch: room.mode === "classic", started: room.started, myUserId: p.userId, turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline, preStartUntil: room.preStartUntil || 0, requireThreeDiamond: room.requireThreeDiamond, freeDiscardForKey: room.freeDiscardForKey || null, remActive: !!room.remActive, remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null, lastPlay: room.lastPlay, tablePile: room.tablePile || [], playersInfo, myHand: room.hands?.[p.key] || [] });
+      this.emitToUser(p.key, "gameState", { roomCode: room.code, mode: room.mode, allowRematch: room.mode === "classic", started: room.started, myUserId: p.userId, turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline, preStartUntil: room.preStartUntil || 0, requireThreeDiamond: room.requireThreeDiamond, freeDiscardForKey: room.freeDiscardForKey || null, remActive: !!room.remActive, remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null, remHolderName, lastPlay: room.lastPlay, tablePile: room.tablePile || [], playersInfo, myHand: room.hands?.[p.key] || [] });
     }
   }
 
   async applyPlay(room, player, picked) {
-    if (room.preStartUntil && Date.now() < room.preStartUntil) return this.emitToUser(player.key, "gameError", "Tunggu jeda awal 30 detik selesai!");
+    if (room.preStartUntil && Date.now() < room.preStartUntil) return this.emitToUser(player.key, "gameError", "Tunggu jeda awal 15 detik selesai!");
     const isFreeDiscard = room.freeDiscardForKey === player.key;
     const isCounter = !!room.lastPlay && !isFreeDiscard;
     const baseCombo = this.classifyCombo(picked);
     if (!baseCombo) return this.emitToUser(player.key, "gameError", "Kombinasi tidak sah! (Hanya Single, Tris, Seri/Flush min 3, Full House, Forth)");
     const combo = isFreeDiscard ? { ...baseCombo, label: baseCombo.label } : baseCombo;
     if (room.requireThreeDiamond && room.players.some((p) => (room.hands[p.key] || []).some((c) => c.id === "3♦")) && !picked.some((c) => c.id === "3♦")) return this.emitToUser(player.key, "gameError", "Ronde pertama harus menyertakan 3♦!");
-    if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Kombinasi tidak bisa mengalahkan kartu di meja (Single harus kembang sama, kecuali 2)!");
+    if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", room.remActive ? "Sedang REM! Hanya bisa dilawan dengan BOM (Forth / Seri Flush 5+)." : "Kombinasi tidak bisa mengalahkan kartu di meja (Single harus kembang sama, kecuali 2)!");
 
     room.hands[player.key] = (room.hands[player.key] || []).filter((c) => !new Set(picked.map((x) => x.id)).has(c.id));
     room.requireThreeDiamond = false;
@@ -562,7 +683,7 @@ export class RemRoomDO {
 
     const cardRanks = combo.cards.map((c) => c.rank);
     for (const p of room.players) {
-      this.emitToUser(p.key, "soundEvent", { kind: "cards", by: player.name, ranks: cardRanks, isCounter });
+      this.emitToUser(p.key, "soundEvent", { kind: "cards", by: player.name, comboType: combo.type, comboLen: combo.len, comboRank: combo.rank || "", ranks: cardRanks, isCounter });
     }
 
     if (isDiscardedRem) {
@@ -586,7 +707,7 @@ export class RemRoomDO {
     if (isRemCard) {
       room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0;
       room.turnIdx = (room.turnIdx + 1) % room.players.length;
-      room.turnDeadline = Date.now() + 25000;
+      room.turnDeadline = Date.now() + 10000;
     } else {
       room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = (room.turnIdx + 1) % room.players.length; room.turnDeadline = Date.now() + 15000;
     }
@@ -610,7 +731,7 @@ export class RemRoomDO {
       room.turnDeadline = Date.now() + 25000;
     } else {
       room.turnIdx = (room.turnIdx + 1) % room.players.length;
-      room.turnDeadline = Date.now() + (room.remActive ? 25000 : 15000);
+      room.turnDeadline = Date.now() + (room.remActive ? 10000 : 15000);
     }
     await this.persist(); await this.broadcastRoomState(room);
   }
@@ -619,9 +740,8 @@ export class RemRoomDO {
     const all = await this.fsGetPlayers(true);
     const doc = all.find((x) => this.norm(x.username) === playerKey);
     const surrendererName = doc?.username || playerKey;
-    let nextCredit = null;
     if (doc) {
-      nextCredit = Math.max(0, (doc.creditScore ?? 100) - 5);
+      const nextCredit = Math.max(0, (doc.creditScore ?? 100) - 5);
       await this.fsPatchPlayer(doc.docId || doc.userId, {
         creditScore: { integerValue: String(nextCredit) },
         losses: { integerValue: String((doc.losses ?? 0) + 1) },
@@ -638,25 +758,14 @@ export class RemRoomDO {
       isWin: false,
     }));
     this.emitToUser(playerKey, "gameEndedDelayed", {
-      mode: room.mode,
-      allowRematch: false,
-      winnerName: winner?.name || "-",
-      reason: "Anda menyerah (-5 poin kredit skor).",
-      summary,
-      isWinner: false,
-      staySeconds: 30,
+      mode: room.mode, allowRematch: false, winnerName: winner?.name || "-",
+      reason: "Anda menyerah (-5 poin kredit skor).", summary, isWinner: false, staySeconds: 30,
     });
     for (const p of remainingPlayers) {
       const s = this.sessions.get(p.key); if (s) s.roomCode = null;
       this.emitToUser(p.key, "gameEndedDelayed", {
-        mode: room.mode,
-        allowRematch: false,
-        invalidGame: true,
-        winnerName: "GAME TIDAK VALID",
-        reason: `${surrendererName} menyerah (-5 poin kredit skor).`,
-        summary,
-        isWinner: false,
-        staySeconds: 30,
+        mode: room.mode, allowRematch: false, invalidGame: true, winnerName: "GAME TIDAK VALID",
+        reason: `${surrendererName} menyerah (-5 poin kredit skor).`, summary, isWinner: false, staySeconds: 30,
       });
     }
     const s = this.sessions.get(playerKey); if (s) s.roomCode = null;
@@ -815,11 +924,22 @@ export class RemRoomDO {
     if (url.pathname === "/api/admin/players/update" && request.method === "POST") {
       if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
       const b = await request.json().catch(() => ({}));
-      const fields = { username: { stringValue: String(b.username || "") }, rankPoints: { integerValue: String(Math.max(0, Number(b.rankPoints ?? 0))) }, creditScore: { integerValue: String(Math.max(0, Number(b.creditScore ?? 100))) }, wins: { integerValue: String(Math.max(0, Number(b.wins ?? 0))) }, losses: { integerValue: String(Math.max(0, Number(b.losses ?? 0))) } };
-      const mask = ["username", "rankPoints", "creditScore", "wins", "losses"];
+      const fields = { username: { stringValue: String(b.username || "") }, email: { stringValue: this.norm(b.email || "") }, rankPoints: { integerValue: String(Math.max(0, Number(b.rankPoints ?? 0))) }, creditScore: { integerValue: String(Math.max(0, Number(b.creditScore ?? 100))) }, wins: { integerValue: String(Math.max(0, Number(b.wins ?? 0))) }, losses: { integerValue: String(Math.max(0, Number(b.losses ?? 0))) } };
+      const mask = ["username", "email", "rankPoints", "creditScore", "wins", "losses"];
       if (b.newPassword && String(b.newPassword).length >= 4) { fields.passHash = { stringValue: await this.sha256(`${String(b.username).trim().toLowerCase()}:${b.newPassword}`) }; mask.push("passHash"); }
       const ok = await this.fsPatchPlayer(String(b.docId || b.userId || ""), fields, mask);
+      if (ok && b.newPassword && String(b.newPassword).length >= 4) await this.forceLogoutAllDevices(this.norm(b.username), "PASSWORD_CHANGED");
       return Response.json({ ok }, { status: ok ? 200 : 500, headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/logout-all" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const b = await request.json().catch(() => ({}));
+      const players = await this.fsGetPlayers(true);
+      const target = players.find((p) => p.userId === String(b.userId || "") || this.norm(p.username) === this.norm(b.username));
+      const key = this.norm(target?.username || b.username);
+      if (key) await this.forceLogoutAllDevices(key, "ADMIN_LOGOUT_ALL");
+      return Response.json({ ok: true }, { headers: cors });
     }
 
     if (url.pathname === "/api/admin/players/ban" && request.method === "POST") {
@@ -924,9 +1044,7 @@ export class RemRoomDO {
         meta.key = key; meta.userId = acc.userId; meta.username = acc.username;
         this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: canRejoinRoom ? activeRoom.code : null, isOffline: false, lastSeen: Date.now() });
         let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); } map.set(sid, ws);
-        if (canRejoinRoom && activeRoom.disconnectDeadlines) {
-          delete activeRoom.disconnectDeadlines[key];
-        }
+        if (canRejoinRoom && activeRoom.disconnectDeadlines) delete activeRoom.disconnectDeadlines[key];
         await this.persist();
         const loc = this.locations.get(acc.userId) || geo;
         this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, email: acc.email, rankPoints: acc.rankPoints, tierInfo: getRankTierInfo(acc.rankPoints), creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses, location: loc } } });
