@@ -13,7 +13,7 @@ bindings = [
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["RemRoomDO"]
+new_classes = ["RemRoomDO"]
 
 [vars]
 FIREBASE_PROJECT_ID = "pantura-remi"
