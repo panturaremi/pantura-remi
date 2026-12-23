@@ -20,19 +20,14 @@
     .btn-slate { background: #334155; color: #f8fafc; }
     .btn-ghost { background: transparent; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.22); }
 
-    /* Hanya tampilkan logo tier (tanpa teks nama tier) */
-    .tier-emblem {
-      width: 54px; height: 36px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
-      vertical-align: middle; overflow: hidden;
-      background: linear-gradient(135deg, #1e293b, #0f172a);
-      border: 1px solid rgba(250,204,21,0.55);
+    /* Logo tier beda-beda & cerah (tanpa teks nama tier) */
+    .tier-logo {
+      width: 56px; height: 38px; border-radius: 9px;
+      display: inline-flex; align-items: center; justify-content: center;
+      vertical-align: middle; font-weight: 900; font-size: 0.92rem; letter-spacing: 0.4px;
+      border: 2px solid currentColor; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      user-select: none;
     }
-    .tier-emblem.has-sprite {
-      background-image: url("/assets/rank-tiers.png");
-      background-size: 300% 300%;
-    }
-    .tier-emblem svg { width: 22px; height: 22px; }
-    .tier-emblem.has-sprite svg { display: none; }
 
     .auth-overlay { position: fixed; inset: 0; background: rgba(2,6,23,0.86); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 60; overflow-y: auto; }
     .auth-card { width: 100%; max-width: 420px; background: #14532d; border: 2px solid #22c55e; border-radius: 18px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.55); }
@@ -73,12 +68,9 @@
 <body>
   <svg id="brandLogoSvg" width="0" height="0" style="position:absolute;visibility:hidden;" aria-hidden="true">
     <symbol id="logo-pantura-remi" viewBox="0 0 64 64">
-      <rect x="4" y="4" width="56" height="56" rx="14" fill="#064e3b" stroke="#facc15" stroke-width="3"/>
-      <path d="M22 16h20l8 16-18 18-18-18 8-16z" fill="#facc15" opacity="0.18"/>
-      <text x="32" y="40" text-anchor="middle" font-size="24" font-weight="900" fill="#facc15">♠</text>
-    </symbol>
-    <symbol id="tier-shield-icon" viewBox="0 0 24 24">
-      <path fill="#facc15" d="M12 2 4 5.5v6.2c0 5.3 3.4 9.9 8 11.3 4.6-1.4 8-6 8-11.3V5.5L12 2z"/>
+      <rect x="4" y="4" width="56" height="56" rx="14" fill="#065f46" stroke="#fde047" stroke-width="3"/>
+      <path d="M22 16h20l8 16-18 18-18-18 8-16z" fill="#fde047" opacity="0.22"/>
+      <text x="32" y="40" text-anchor="middle" font-size="24" font-weight="900" fill="#fde047">♠</text>
     </symbol>
   </svg>
 
@@ -92,8 +84,6 @@
     <div class="badges">
       <span class="badge" id="badgeUser">Akun: -</span>
       <span class="badge" id="badgeStats">Beginner (0) | Kredit: 100</span>
-      <span class="badge" id="badgeOnline">Online: 0</span>
-      <span class="badge" id="badgeRoom">Room: -</span>
     </div>
     <div class="top-actions" id="topActions" style="display:none;">
       <button class="btn-teal" onclick="openFriendsModal()">Teman <span id="reqBadge"></span></button>
@@ -158,8 +148,8 @@
 
       <div class="panel" id="uiRank">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <span class="tier-emblem" id="myRankEmblem"><svg><use href="#tier-shield-icon"/></svg></span>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span id="myRankLogo"></span>
             <div>
               <h3 style="margin:0;color:#facc15;">Mode Rank — 4 Pemain</h3>
               <div style="font-size:0.84rem;color:#cbd5e1;">Poin: +3 / +1 / 0 / -1 &amp; +1 Kredit. Tanpa rematch.</div>
@@ -246,7 +236,7 @@
     </div>
   </div>
 
-  <!-- Leaderboard Wilayah (tanpa Desa) -->
+  <!-- Leaderboard Wilayah -->
   <div class="modal-backdrop" id="leaderboardModal">
     <div class="modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -317,23 +307,28 @@
     sessionStorage.setItem("rem_sid", sid);
     const AUTH_KEY = "pantura_remi_saved_auth_v1";
 
-    let ws = null, profile = null, gameState = null, spriteReady = false, manualLogout = false;
+    let ws = null, profile = null, gameState = null, manualLogout = false;
     let tiersData = [
-      { name: "Beginner", min: 0, col: 0, row: 0 },
-      { name: "Triwajik", min: 100, col: 1, row: 0 },
-      { name: "Fiveting", min: 250, col: 2, row: 0 },
-      { name: "Sevenlop", min: 450, col: 0, row: 1 },
-      { name: "Tenwaru", min: 700, col: 1, row: 1 },
-      { name: "Jack Remi", min: 1000, col: 2, row: 1 },
-      { name: "Queen Remi", min: 1400, col: 0, row: 2 },
-      { name: "King Remi", min: 1900, col: 1, row: 2 },
-      { name: "Ace Remi", min: 2500, col: 2, row: 2 },
+      { name: "Beginner", min: 0, color: "#34d399", bg: "#064e3b", glyph: "3♦" },
+      { name: "Triwajik", min: 100, color: "#22d3ee", bg: "#164e63", glyph: "♦" },
+      { name: "Fiveting", min: 250, color: "#38bdf8", bg: "#0c4a6e", glyph: "5" },
+      { name: "Sevenlop", min: 450, color: "#818cf8", bg: "#312e81", glyph: "7♠" },
+      { name: "Tenwaru", min: 700, color: "#c084fc", bg: "#581c87", glyph: "10" },
+      { name: "Jack Remi", min: 1000, color: "#f472b6", bg: "#831843", glyph: "J" },
+      { name: "Queen Remi", min: 1400, color: "#fb7185", bg: "#881337", glyph: "Q" },
+      { name: "King Remi", min: 1900, color: "#fbbf24", bg: "#78350f", glyph: "K" },
+      { name: "Ace Remi", min: 2500, color: "#fde047", bg: "#713f12", glyph: "A♠" },
     ];
     const selectedIds = new Set();
 
-    const probeImg = new Image();
-    probeImg.onload = () => { spriteReady = true; refreshAllEmblems(); };
-    probeImg.src = "/assets/rank-tiers.png";
+    function resolveTier(ti) {
+      if (ti?.glyph && ti?.color && ti?.bg) return ti;
+      return tiersData.find(t => t.name === ti?.name) || tiersData[0];
+    }
+    function tierLogoHtml(ti) {
+      const t = resolveTier(ti);
+      return `<span class="tier-logo" style="color:${t.color};background:linear-gradient(135deg,${t.bg},#0f172a);">${t.glyph}</span>`;
+    }
 
     function showToast(msg, isErr = true) {
       const el = document.getElementById("toast");
@@ -345,30 +340,6 @@
     function openModal(id) { document.getElementById(id).style.display = "flex"; }
     function closeModal(id) { document.getElementById(id).style.display = "none"; }
     function toggleForgotBox() { forgotBox.style.display = forgotBox.style.display === "none" ? "block" : "none"; }
-
-    function emblemHtml(ti) {
-      const col = ti?.col ?? 0;
-      const row = ti?.row ?? 0;
-      const cls = spriteReady ? "tier-emblem has-sprite" : "tier-emblem";
-      const style = spriteReady ? `background-position:${col * 50}% ${row * 50}%;` : "";
-      return `<span class="${cls}" style="${style}"><svg><use href="#tier-shield-icon"/></svg></span>`;
-    }
-    function applyEmblem(el, ti) {
-      if (!el) return;
-      const col = ti?.col ?? 0;
-      const row = ti?.row ?? 0;
-      if (spriteReady) {
-        el.classList.add("has-sprite");
-        el.style.backgroundPosition = `${col * 50}% ${row * 50}%`;
-      } else {
-        el.classList.remove("has-sprite");
-        el.style.backgroundPosition = "";
-      }
-    }
-    function refreshAllEmblems() {
-      if (profile) applyEmblem(myRankEmblem, profile.tierInfo);
-      if (gameState) renderGame();
-    }
 
     function switchAuthTab(t) {
       tabLogin.classList.toggle("active", t === "login");
@@ -407,7 +378,6 @@
       ws.onmessage = (ev) => {
         const { event, data } = JSON.parse(ev.data || "{}");
         if (event === "serverVersion") { if (Array.isArray(data?.tiers) && data.tiers.length) tiersData = data.tiers; }
-        else if (event === "presenceUpdate") badgeOnline.textContent = `Online: ${data.online}`;
         else if (event === "authError") {
           showToast(data, true);
           if (String(data).toLowerCase().includes("salah")) localStorage.removeItem(AUTH_KEY);
@@ -450,11 +420,11 @@
           showToast("Akun dihapus permanen.", false);
           location.reload();
         } else if (event === "searchPlayersResult") {
-          searchPlayerList.innerHTML = (data || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #1e293b;"><div><b>${p.username}</b> (#${p.userId}) • ${p.online ? "Online" : "Offline"} • Rank ${p.rankPoints} • Kredit ${p.creditScore}</div><button class="btn-green" onclick="sendWs('sendFriendRequest',{targetUserId:'${p.userId}'})">Add Player</button></div>`).join("") || "Tidak ada hasil.";
+          searchPlayerList.innerHTML = (data || []).map(p => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px;border-bottom:1px solid #1e293b;"><div><b>${p.username}</b> (#${p.userId}) • Rank ${p.rankPoints} • Kredit ${p.creditScore}</div><button class="btn-green" onclick="sendWs('sendFriendRequest',{targetUserId:'${p.userId}'})">Add Player</button></div>`).join("") || "Tidak ada hasil.";
         } else if (event === "friendsData") {
           reqBadge.textContent = data.requests?.length ? `(${data.requests.length})` : "";
           friendRequestsList.innerHTML = (data.requests || []).map(r => `<div style="display:flex;justify-content:space-between;padding:5px;"><span>${r.fromName} (#${r.fromUserId})</span><div><button class="btn-green" onclick="sendWs('respondFriendRequest',{fromUserId:'${r.fromUserId}',accept:true})">Terima</button> <button class="btn-red" onclick="sendWs('respondFriendRequest',{fromUserId:'${r.fromUserId}',accept:false})">Tolak</button></div></div>`).join("") || "Kosong.";
-          friendsList.innerHTML = (data.friends || []).map(f => `<div style="display:flex;justify-content:space-between;padding:5px;"><span>${f.username} (${f.online ? "Online" : "Offline"})</span><button class="btn-teal" onclick="sendWs('inviteFriendToCustom',{targetUserId:'${f.userId}'})">Invite Custom</button></div>`).join("") || "Belum ada teman.";
+          friendsList.innerHTML = (data.friends || []).map(f => `<div style="display:flex;justify-content:space-between;padding:5px;"><span>${f.username}</span><button class="btn-teal" onclick="sendWs('inviteFriendToCustom',{targetUserId:'${f.userId}'})">Invite Custom</button></div>`).join("") || "Belum ada teman.";
         } else if (event === "customInvite") {
           if (confirm(`${data.fromName} mengundang ke Custom Room ${data.roomCode}. Gabung?`)) { switchModeUI("custom"); joinRoomCode.value = data.roomCode; sendWs("joinCustomRoom", data.roomCode); }
         } else if (event === "friendToast") showToast(data, false);
@@ -463,7 +433,7 @@
           lbBody.innerHTML = (data.list || []).map((p, i) => {
             const l = p.location || {};
             const area = [l.district, l.regency, l.province, l.country].filter(Boolean).join(", ") || "Indonesia";
-            return `<tr><td>${i + 1}</td><td>${p.username}</td><td>${emblemHtml(p.tierInfo)}</td><td>${p.rankPoints}</td><td>${area}</td></tr>`;
+            return `<tr><td>${i + 1}</td><td>${p.username}</td><td>${tierLogoHtml(p.tierInfo)}</td><td>${p.rankPoints}</td><td>${area}</td></tr>`;
           }).join("");
         } else if (event === "gameEndedDelayed") {
           showToast(`Pemenang: ${data.winnerName}`, false);
@@ -479,7 +449,7 @@
       const ti = profile.tierInfo || {};
       badgeUser.textContent = `Akun: ${profile.name} (#${profile.userId})`;
       badgeStats.textContent = `${ti.name || "Beginner"} (${profile.rankPoints}) | Kredit: ${profile.creditScore}`;
-      applyEmblem(myRankEmblem, ti);
+      myRankLogo.innerHTML = tierLogoHtml(ti);
       updateLocText();
     }
     function formatLocation(l = {}) {
@@ -539,7 +509,7 @@
       const cur = profile?.rankPoints ?? 0;
       roadBody.innerHTML = tiersData.map(t => {
         const diff = Math.max(0, t.min - cur);
-        return `<div style="display:flex;align-items:center;gap:12px;padding:8px;border-bottom:1px solid #1e293b;">${emblemHtml(t)}<div><b>${t.min} pts</b> — ${diff === 0 ? "Tercapai" : `Kurang ${diff} poin`}</div></div>`;
+        return `<div style="display:flex;align-items:center;gap:12px;padding:8px;border-bottom:1px solid #1e293b;">${tierLogoHtml(t)}<div><b>${t.min} pts</b> — ${diff === 0 ? "Tercapai" : `Kurang ${diff} poin`}</div></div>`;
       }).join("");
       openModal("roadModal");
     }
@@ -599,7 +569,7 @@
     function renderGame() {
       const isMyTurn = gameState.turnUserId === profile?.userId;
       turnInfo.textContent = isMyTurn ? "Giliran KAMU!" : `Giliran: ${gameState.turnName}`;
-      playersBar.innerHTML = (gameState.playersInfo || []).map(p => `<div class="p-chip ${p.isTurn ? "turn" : ""}">${emblemHtml(p.tierInfo)}<span>${p.name} (${p.cardCount})</span></div>`).join("");
+      playersBar.innerHTML = (gameState.playersInfo || []).map(p => `<div class="p-chip ${p.isTurn ? "turn" : ""}">${tierLogoHtml(p.tierInfo)}<span>${p.name} (${p.cardCount})</span></div>`).join("");
       const top = (gameState.tablePile || []).slice(-1)[0];
       tableStatus.textContent = top ? `Terakhir: ${top.by}` : "Meja bebas";
       tableCards.innerHTML = (top?.cards || []).map(c => `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`).join("");
