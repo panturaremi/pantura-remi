@@ -1,6 +1,7 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-rem4-fh-v7";
+const BUILD_VER = "2026.12.23-rem4-fh-v8";
+const OFFLINE_ROOM_TIMEOUT_MS = 10000;
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
@@ -223,6 +224,24 @@ export class RemRoomDO {
 
   invalidatePlayersCache() { this.playersCache = null; this.playersCacheAt = 0; }
 
+  evictPlayerFromRooms(key, keepFinishedRoom = false) {
+    for (const [code, room] of Array.from(this.rooms.entries())) {
+      if (keepFinishedRoom && room.finished && !room.started) continue;
+      const before = room.players.length;
+      room.players = room.players.filter((p) => p.key !== key);
+      if (room.hands && room.hands[key]) delete room.hands[key];
+      if (room.disconnectDeadlines && room.disconnectDeadlines[key]) delete room.disconnectDeadlines[key];
+      if (room.playAgainVotes) room.playAgainVotes = room.playAgainVotes.filter((k) => k !== key);
+      if (room.players.length === 0) {
+        this.rooms.delete(code);
+      } else if (before !== room.players.length && !room.started) {
+        this.broadcastLobby(room);
+      }
+    }
+    const s = this.sessions.get(key);
+    if (s) s.roomCode = null;
+  }
+
   async ensureLoaded() {
     if (this.loaded) return;
     for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
@@ -296,18 +315,22 @@ export class RemRoomDO {
   async tickRooms() {
     const now = Date.now();
     for (const [code, room] of Array.from(this.rooms.entries())) {
-      if (!room.started) continue;
-
       if (room.disconnectDeadlines) {
         for (const [dcKey, deadline] of Object.entries(room.disconnectDeadlines)) {
           if (!this.isUserOnline(dcKey) && now >= deadline) {
-            await this.abortMatchPenalty(room, dcKey, "disconnect >30 detik");
-            this.rooms.delete(code);
-            break;
+            delete room.disconnectDeadlines[dcKey];
+            if (room.started) {
+              await this.abortMatchPenalty(room, dcKey, "offline >10 detik");
+              this.rooms.delete(code);
+              break;
+            }
+            this.evictPlayerFromRooms(dcKey, false);
           }
         }
         if (!this.rooms.has(code)) continue;
       }
+
+      if (!room.started) continue;
 
       if (room.preStartUntil && now < room.preStartUntil) continue;
       if (room.preStartUntil && now >= room.preStartUntil) {
@@ -335,7 +358,7 @@ export class RemRoomDO {
 
   async abortMatchPenalty(room, culpritKey, reasonLabel) {
     room.started = false; room.finished = true; room.disconnectDeadlines = {};
-    const all = await this.fsGetPlayers();
+    const all = await this.fsGetPlayers(true);
     const culprit = room.players.find((p) => p.key === culpritKey);
     if (culprit) {
       const doc = all.find((x) => x.userId === culprit.userId);
@@ -361,7 +384,7 @@ export class RemRoomDO {
 
   async fsGetPlayers(forceRefresh = false) {
     const now = Date.now();
-    if (!forceRefresh && this.playersCache && now - this.playersCacheAt < 5000) return this.playersCache;
+    if (!forceRefresh && this.playersCache && now - this.playersCacheAt < 2000) return this.playersCache;
     const res = await fetch(`${firestoreBase(this.env)}/players?pageSize=200`);
     const data = await res.json().catch(() => ({}));
     const list = (data.documents || []).map((doc) => {
@@ -552,6 +575,7 @@ export class RemRoomDO {
       const k = this.norm(username);
       if (k) {
         this.queue.delete(k);
+        this.evictPlayerFromRooms(k, false);
         this.kickOtherSessions(k, null, "SYNC_RELOAD");
         this.sessions.delete(k);
         await this.persist();
@@ -574,12 +598,12 @@ export class RemRoomDO {
 
   markRoomDisconnect(key) {
     for (const room of this.rooms.values()) {
-      if (!room.started) continue;
       if (room.players.some((p) => p.key === key)) {
         room.disconnectDeadlines = room.disconnectDeadlines || {};
-        if (!room.disconnectDeadlines[key]) room.disconnectDeadlines[key] = Date.now() + 30000;
+        if (!room.disconnectDeadlines[key]) room.disconnectDeadlines[key] = Date.now() + OFFLINE_ROOM_TIMEOUT_MS;
       }
     }
+    this.scheduleNextAlarm().catch(() => {});
   }
 
   clearRoomDisconnect(key) {
@@ -814,7 +838,7 @@ export class RemRoomDO {
       isWin: idx === 0,
     }));
 
-    const all = await this.fsGetPlayers();
+    const all = await this.fsGetPlayers(true);
     for (const s of summary) {
       const doc = all.find((x) => x.userId === s.userId);
       if (doc) {
@@ -832,6 +856,8 @@ export class RemRoomDO {
       isBom, isRem4, bombedHolderName: room.players.find((x) => x.key === bombedHolderKey)?.name || null,
     };
     for (const p of room.players) {
+      const s = this.sessions.get(p.key);
+      if (s) s.roomCode = null;
       if (isBom) this.emitToUser(p.key, "sfxEvent", { type: "BOMB", by: payload.winnerName });
       this.emitToUser(p.key, "gameEndedDelayed", payload);
     }
@@ -855,7 +881,7 @@ export class RemRoomDO {
         const u = String(data?.username || "").trim();
         const p = String(data?.password || "").trim();
         if (u.length < 3 || p.length < 4) return this.sendSocket(ws, { event: "authError", data: "Username min 3, password min 4 karakter." });
-        const players = await this.fsGetPlayers();
+        const players = await this.fsGetPlayers(true);
         const hash = await this.sha256(`${u.toLowerCase()}:${p}`);
         const key = this.norm(u);
         let acc = null;
@@ -865,27 +891,20 @@ export class RemRoomDO {
           if (!(await this.fsCreatePlayer(acc))) return this.sendSocket(ws, { event: "authError", data: "Gagal menyimpan akun." });
         } else {
           acc = players.find((x) => this.norm(x.username) === key && x.passHash === hash);
-          if (!acc) {
-            const fresh = await this.fsGetPlayers(true);
-            acc = fresh.find((x) => this.norm(x.username) === key && x.passHash === hash);
-          }
           if (!acc) return this.sendSocket(ws, { event: "authError", data: "Username atau password salah." });
         }
-        const prev = this.sessions.get(key);
-        const activeRoomCode = prev?.roomCode || this.findUserRoom(key) || null;
         this.kickOtherSessions(key, sid, "SYNC_RELOAD");
         meta.key = key; meta.username = acc.username;
         this.clearRoomDisconnect(key);
+        const activeRoom = this.findActiveStartedRoom(key);
+        const activeRoomCode = activeRoom?.code || null;
         this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: activeRoomCode, isOffline: false, lastSeen: Date.now() });
         let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); }
         map.set(sid, ws);
         await this.persist();
         this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, rankPoints: acc.rankPoints, creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses }, activeRoomCode } });
         this.broadcastPresence();
-        if (activeRoomCode && this.rooms.has(activeRoomCode)) {
-          const room = this.rooms.get(activeRoomCode);
-          if (room.started) this.broadcastRoomState(room); else this.broadcastLobby(room);
-        }
+        if (activeRoom) this.broadcastRoomState(activeRoom);
         return;
       }
 
@@ -895,7 +914,10 @@ export class RemRoomDO {
       sess.isOffline = false; sess.lastSeen = Date.now();
       this.clearRoomDisconnect(meta.key);
 
-      if (event === "getLeaderboard") {
+      if (event === "leaveRoomNow") {
+        this.evictPlayerFromRooms(meta.key, true);
+        await this.persist();
+      } else if (event === "getLeaderboard") {
         const page = Math.max(1, Number(data?.page || 1));
         const sorted = (await this.fsGetPlayers()).sort((a, b) => b.rankPoints - a.rankPoints);
         const totalPages = Math.max(1, Math.ceil(sorted.length / 10));
@@ -908,6 +930,7 @@ export class RemRoomDO {
         const found = (await this.fsGetPlayers()).find((p) => p.userId === sess.userId) || null;
         this.sendSocket(ws, { event: "myStatsData", data: found });
       } else if (event === "createCustomRoom") {
+        this.evictPlayerFromRooms(meta.key, false);
         const code = "RM" + Math.random().toString(36).slice(2, 6).toUpperCase();
         const room = { code, isRank: false, players: [{ key: meta.key, userId: sess.userId, name: sess.username }], started: false };
         this.rooms.set(code, room); sess.roomCode = code; await this.persist();
@@ -997,8 +1020,10 @@ export class RemRoomDO {
     });
   }
 
-  findUserRoom(key) {
-    for (const [code, room] of this.rooms.entries()) if (room.players.some((p) => p.key === key)) return code;
+  findActiveStartedRoom(key) {
+    for (const room of this.rooms.values()) {
+      if (room.started && room.players.some((p) => p.key === key)) return room;
+    }
     return null;
   }
 }
