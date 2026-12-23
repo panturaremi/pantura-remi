@@ -352,6 +352,7 @@
     function playSfx(type, label) {
       if (type === "PASS") playTone(250, 0.22, "sine", 0.35);
       else if (type === "REM") playTone(880, 0.28, "square", 0.42);
+      else if (type === "FREE_TURN") { playTone(660, 0.16, "triangle", 0.38); setTimeout(() => playTone(990, 0.22, "triangle", 0.38), 140); }
       else if (type === "BOMB") playTone(110, 0.55, "sawtooth", 0.55);
       else if (type === "WP") { playTone(660, 0.22, "triangle", 0.48); speakLoud(label || "Well Played"); }
       else playTone(520, 0.14, "triangle", 0.2);
@@ -426,6 +427,12 @@
       document.getElementById("myProfileDisplay").innerHTML = `<b>${escapeHtml(myProfile.name)}</b> • ID: <b>${myProfile.userId}</b><br>Rank: <b>${myProfile.rankPoints ?? 0} Poin</b> • Kredit Skor: <b>${myProfile.creditScore ?? 100}</b>`;
     }
 
+    function syncClientAfterMatch() {
+      if (!myProfile) return;
+      socket.emit("getMyStats");
+      refreshPresenceHttp();
+    }
+
     function openLeaderboard(page = 1) { currentLbPage = page; document.getElementById("searchResultArea").innerHTML = ""; document.getElementById("searchPlayerInput").value = ""; showMenuSection("leaderboardBox"); socket.emit("getLeaderboard", { page: currentLbPage }); }
     function changeLbPage(delta) { const t = currentLbPage + delta; if (t >= 1 && t <= totalLbPages) openLeaderboard(t); }
     function searchPlayerStats() { const q = document.getElementById("searchPlayerInput").value.trim(); if (!q) return showToast("Masukkan Nama atau ID!"); socket.emit("searchPlayerStats", q); }
@@ -450,6 +457,7 @@
       clearTimeout(autoSkipTimer); activeRoomCode = null; selectedIds.clear(); customHandOrder = []; currentState = null;
       preStartUntil = 0; isEditHandMode = false; swapSourceCardId = null;
       document.getElementById("roomInfoBadge").textContent = "Room: -";
+      syncClientAfterMatch();
       if (myProfile) { updateProfileBadge(); showMenuSection("mainMenuBox"); } else showMenuSection("authBox");
     }
 
@@ -548,11 +556,15 @@
       document.getElementById("playAgainStatusText").textContent = `Play Again: ${d.votesCount ?? 0} / ${d.totalPlayers ?? 4} Pemain Setuju`;
       document.getElementById("playAgainNamesText").textContent = (d.votedNames && d.votedNames.length) ? `Setuju: ${d.votedNames.join(", ")}` : "Belum ada yang setuju";
       const btn = document.getElementById("btnPlayAgain"); btn.disabled = false; btn.textContent = "Play Again (Setuju)";
+      syncClientAfterMatch();
     }
 
     socket.on("presenceUpdate", ({ online }) => renderOnlineCount(online));
     socket.on("rankQueueUpdate", ({ count }) => renderRankSlots(count));
-    socket.on("sfxEvent", ({ type, by }) => playSfx(type, by));
+    socket.on("sfxEvent", ({ type, by, message }) => {
+      playSfx(type, by);
+      if (type === "FREE_TURN" && message) showToast(message, true);
+    });
     socket.on("wellPlayedEvent", ({ name }) => showWellPlayedBubble(name));
     socket.on("authSuccess", ({ profile, activeRoomCode: rCode, roomStarted }) => {
       clearTimeout(authRetryTimer);
@@ -565,11 +577,8 @@
       if (activeRoomCode) {
         document.getElementById("roomInfoBadge").textContent = `Room: ${activeRoomCode}`;
         document.getElementById("displayRoomCode").textContent = activeRoomCode;
-        if (roomStarted) {
-          document.getElementById("menuOverlay").style.display = "none";
-        } else {
-          showMenuSection("lobbyBox");
-        }
+        if (roomStarted) document.getElementById("menuOverlay").style.display = "none";
+        else showMenuSection("lobbyBox");
       } else {
         showMenuSection("mainMenuBox");
       }
@@ -587,7 +596,12 @@
       document.getElementById("roomInfoBadge").textContent = `Room: ${st.roomCode}`;
       const inPre = Date.now() < preStartUntil;
       document.getElementById("turnBannerText").textContent = inPre ? "Jeda awal sebelum buang kartu..." : (st.turnUserId === st.myUserId ? "Giliranmu!" : `Giliran ${st.turnName}`);
-      document.getElementById("remWarning").style.display = st.remActive ? "block" : "none";
+      const remEl = document.getElementById("remWarning");
+      remEl.style.display = st.remActive ? "block" : "none";
+      if (st.remActive) {
+        const holder = (st.playersInfo || []).find(p => p.userId === st.remHolderUserId);
+        remEl.textContent = holder ? `REM AKTIF (${holder.name})! Tetap aktif sampai ${holder.name} buang kartu lagi.` : "REM AKTIF! Kartu 2 kembang apa pun bisa melawan, atau Bom 4 of a kind / 5+ seri flush";
+      }
       document.getElementById("opponentsBar").innerHTML = (st.playersInfo || []).filter(p => p.userId !== st.myUserId).map(p => `<div class="opponent ${p.isTurn ? "active-turn" : ""}">${escapeHtml(p.name)}<div class="opp-cards">${p.cardCount}</div></div>`).join("");
       const top = (st.tablePile || []).slice(-1)[0];
       document.getElementById("playedArea").innerHTML = top ? `<div class="pile-layer"><div class="pile-row">${top.cards.map(c => `<div class="card mini-pile ${c.suit === "♦" || c.suit === "♥" ? "red" : "black"}">${c.rank}<div class="suit-big">${c.suit}</div></div>`).join("")}</div><div class="pile-badge">${escapeHtml(top.by)}</div></div>` : `<span style="opacity:0.5;font-size:0.85rem;">Meja kosong</span>`;
@@ -599,9 +613,21 @@
     socket.on("roomError", m => { showToast(m); goToMainMenuImmediate(); });
     socket.on("leaderboardData", ({ list, page, totalPages }) => { currentLbPage = page; totalLbPages = totalPages; document.getElementById("lbTableBody").innerHTML = (list || []).map((x, i) => `<tr><td>#${(page - 1) * 10 + i + 1}</td><td>${escapeHtml(x.username)}<span style="display:block;font-size:0.7rem;color:#a5d6a7;">ID: ${x.userId}</span></td><td>${x.wins}/${x.losses}</td><td><b>${x.rankPoints}</b></td></tr>`).join("") || `<tr><td colspan="4">Belum ada data</td></tr>`; document.getElementById("lbPageInfo").textContent = `Hal ${page} / ${totalPages}`; });
     socket.on("searchPlayerResult", p => { document.getElementById("searchResultArea").innerHTML = renderStatCardHtml(p); });
-    socket.on("myStatsData", p => { document.getElementById("myStatsContent").innerHTML = renderStatCardHtml(p); });
+    socket.on("myStatsData", p => {
+      document.getElementById("myStatsContent").innerHTML = renderStatCardHtml(p);
+      if (p && myProfile) {
+        myProfile = { ...myProfile, rankPoints: p.rankPoints, creditScore: p.creditScore, wins: p.wins, losses: p.losses };
+        updateProfileBadge();
+      }
+    });
     socket.on("playAgainUpdate", ({ votesCount, totalPlayers, votedNames }) => { document.getElementById("playAgainStatusText").textContent = `Play Again: ${votesCount} / ${totalPlayers} Pemain Setuju`; document.getElementById("playAgainNamesText").textContent = (votedNames && votedNames.length) ? `Setuju: ${votedNames.join(", ")}` : "Belum ada yang setuju"; });
-    socket.on("gameEndedDelayed", d => { document.getElementById("bannerTitle").textContent = d.isBom ? `KENA BOM! ${d.winnerName} MENANG!` : `${d.winnerName} MENANG!`; document.getElementById("bannerSub").textContent = d.reason || ""; document.getElementById("endBanner3s").style.display = "flex"; setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000); });
+    socket.on("gameEndedDelayed", d => {
+      syncClientAfterMatch();
+      document.getElementById("bannerTitle").textContent = d.isBom ? `KENA BOM! ${d.winnerName} MENANG!` : `${d.winnerName} MENANG!`;
+      document.getElementById("bannerSub").textContent = d.reason || "";
+      document.getElementById("endBanner3s").style.display = "flex";
+      setTimeout(() => { document.getElementById("endBanner3s").style.display = "none"; applyEndPayload(d); }, 3000);
+    });
     socket.on("gameEnded", applyEndPayload);
 
     setInterval(() => {
