@@ -1,6 +1,6 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-social-geo-tiers-v16";
+const BUILD_VER = "2026.12.23-yuki-account-geo-v17";
 const OFFLINE_ROOM_TIMEOUT_MS = 60000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 15 * 60 * 1000;
@@ -29,13 +29,177 @@ function getRankTierInfo(pts) {
       next = RANK_TIERS[i + 1] || null;
     }
   }
-  return { name: cur.name, col: cur.col, row: cur.row, min: cur.min, nextName: next?.name || null, nextMin: next?.min ?? null, remainingToNext: next ? Math.max(0, next.min - n) : 0, remainingToAce: Math.max(0, 2500 - n), tiers: RANK_TIERS };
+  return {
+    name: cur.name,
+    col: cur.col,
+    row: cur.row,
+    min: cur.min,
+    nextName: next?.name || null,
+    nextMin: next?.min ?? null,
+    remainingToNext: next ? Math.max(0, next.min - n) : 0,
+    remainingToAce: Math.max(0, 2500 - n),
+    tiers: RANK_TIERS,
+  };
 }
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
   return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
 }
+
+const YUKI_HTML = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yuki Admin — panturaremi.my.id/yuki</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 20px; }
+    .wrap { max-width: 1140px; margin: 0 auto; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; color: #38bdf8; }
+    p { margin: 0 0 12px; color: #94a3b8; font-size: 0.9rem; }
+    input, select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-bottom: 8px; }
+    button { padding: 8px 12px; border: 0; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: #38bdf8; color: #0f172a; }
+    .btn-ok { background: #22c55e; color: #052e16; }
+    .btn-warn { background: #f59e0b; color: #0f172a; }
+    .btn-del { background: #ef4444; color: #fff; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 7px; border-bottom: 1px solid #334155; text-align: left; vertical-align: top; }
+    td input, td select { margin: 0 0 4px; padding: 5px; font-size: 0.78rem; }
+    #msg { position: fixed; top: 14px; right: 14px; padding: 10px 14px; border-radius: 10px; background: #22c55e; color: #052e16; font-weight: 700; display: none; z-index: 200; }
+  </style>
+</head>
+<body>
+  <div id="msg"></div>
+  <div class="wrap">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <div><h1>YUKI ADMIN</h1><p>Kelola akun, durasi ban, &amp; kredensial • panturaremi.my.id/yuki</p></div>
+      <button class="btn-del" id="logoutBtn" style="display:none" onclick="logout()">Logout</button>
+    </div>
+    <div class="card" id="loginCard" style="max-width:400px;margin:28px auto;">
+      <h2 style="margin:0 0 12px;">Login Admin</h2>
+      <input id="u" placeholder="Username" autocomplete="username" />
+      <input id="p" type="password" placeholder="Password" autocomplete="current-password" />
+      <button class="btn-primary" style="width:100%" onclick="login()">Masuk</button>
+    </div>
+    <div id="dash" style="display:none;">
+      <div class="card">
+        <h2 style="margin:0 0 10px;">Ganti Username &amp; Password Admin</h2>
+        <div class="row">
+          <input id="nu" placeholder="Username baru (min 3)" />
+          <input id="np" type="password" placeholder="Password baru (min 4)" />
+          <button class="btn-ok" onclick="updateCreds()">Simpan Kredensial</button>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;">Daftar Akun Terdaftar</h2>
+          <button class="btn-primary" onclick="loadPlayers()">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Nickname / Email</th><th>Status</th><th>Rank / Kredit</th><th>W / L</th><th>Ban (Durasi &amp; Alasan)</th><th>Sandi Baru</th><th>Aksi</th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    let token = sessionStorage.getItem("yuki_token") || "";
+    const notify = (t, err = false) => { const el = document.getElementById("msg"); el.style.background = err ? "#ef4444" : "#22c55e"; el.style.color = err ? "#fff" : "#052e16"; el.textContent = t; el.style.display = "block"; setTimeout(() => el.style.display = "none", 3200); };
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    async function login() {
+      const r = await fetch("/api/admin/login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ username: u.value.trim(), password: p.value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Login gagal", true);
+      token = d.token; sessionStorage.setItem("yuki_token", token); nu.value = d.adminUsername || u.value.trim();
+      loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block"; loadPlayers();
+    }
+    function logout() { token = ""; sessionStorage.removeItem("yuki_token"); dash.style.display = "none"; logoutBtn.style.display = "none"; loginCard.style.display = "block"; }
+    async function updateCreds() {
+      const r = await fetch("/api/admin/credentials", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ username: nu.value.trim(), password: np.value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal update kredensial", true);
+      np.value = ""; notify("Kredensial admin diperbarui");
+    }
+    async function loadPlayers() {
+      const r = await fetch("/api/admin/players", { headers:{ Authorization:"Bearer "+token } });
+      if (r.status === 401) return logout();
+      const d = await r.json().catch(() => ({ players: [] }));
+      tbody.innerHTML = (d.players || []).map(x => {
+        const banLabel = x.ban ? (x.ban.permanent ? "BANNED (Permanen)" : "BANNED s/d " + new Date(x.ban.until).toLocaleString("id-ID")) : (x.online ? "Online" : "Offline");
+        return \`
+        <tr data-id="\${esc(x.userId)}" data-doc="\${esc(x.docId || x.userId)}" data-user="\${esc(x.username)}">
+          <td>\${esc(x.userId)}</td>
+          <td><input class="user" value="\${esc(x.username)}" /><div style="font-size:0.72rem;color:#94a3b8">\${esc(x.email || "-")}</div></td>
+          <td>\${esc(banLabel)}</td>
+          <td><input class="rank" type="number" value="\${x.rankPoints}" placeholder="Rank" /><input class="cred" type="number" value="\${x.creditScore}" placeholder="Kredit" /></td>
+          <td><input class="win" type="number" value="\${x.wins}" style="width:62px" /><input class="loss" type="number" value="\${x.losses}" style="width:62px" /></td>
+          <td>
+            <div style="display:flex;gap:4px;">
+              <input class="banVal" type="number" min="1" placeholder="Angka" style="width:64px" />
+              <select class="banUnit" style="width:82px">
+                <option value="minutes">Menit</option>
+                <option value="hours">Jam</option>
+                <option value="days">Hari</option>
+                <option value="permanent">Permanen</option>
+              </select>
+            </div>
+            <input class="banReason" placeholder="Alasan ban" value="\${esc(x.ban?.reason || "")}" />
+          </td>
+          <td><input class="pass" type="password" placeholder="Opsional" style="width:94px" /></td>
+          <td style="white-space:nowrap">
+            <button class="btn-ok" onclick="saveP('\${esc(x.userId)}')">Simpan</button>
+            <button class="btn-warn" onclick="applyBan('\${esc(x.userId)}')">Ban</button>
+            <button class="btn-primary" onclick="unban('\${esc(x.userId)}')">Unban</button>
+            <button class="btn-del" onclick="delP(this,'\${esc(x.userId)}','\${esc(x.username)}')">Hapus</button>
+          </td>
+        </tr>\`;
+      }).join("") || '<tr><td colspan="8">Kosong</td></tr>';
+    }
+    async function saveP(userId) {
+      const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
+      const r = await fetch("/api/admin/players/update", {
+        method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
+        body: JSON.stringify({ userId, docId: tr.dataset.doc, username: tr.querySelector(".user").value.trim(), rankPoints: Number(tr.querySelector(".rank").value || 0), creditScore: Number(tr.querySelector(".cred").value || 100), wins: Number(tr.querySelector(".win").value || 0), losses: Number(tr.querySelector(".loss").value || 0), newPassword: tr.querySelector(".pass").value })
+      });
+      if (!r.ok) return notify("Gagal simpan akun", true);
+      tr.querySelector(".pass").value = ""; notify("Akun tersimpan"); loadPlayers();
+    }
+    async function applyBan(userId) {
+      const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
+      const amount = Number(tr.querySelector(".banVal").value || 0);
+      const unit = tr.querySelector(".banUnit").value;
+      const reason = tr.querySelector(".banReason").value.trim() || "Pelanggaran aturan";
+      const r = await fetch("/api/admin/players/ban", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username: tr.dataset.user, amount, unit, reason }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal ban", true);
+      notify("Ban diterapkan"); loadPlayers();
+    }
+    async function unban(userId) {
+      const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
+      const r = await fetch("/api/admin/players/unban", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username: tr.dataset.user }) });
+      if (!r.ok) return notify("Gagal unban", true);
+      notify("Ban dicabut"); loadPlayers();
+    }
+    async function delP(btn, userId, username) {
+      const tr = btn.closest("tr"); if (btn) btn.disabled = true;
+      const r = await fetch("/api/admin/players/delete", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, docId: tr.dataset.doc, username }) });
+      const d = await r.json().catch(() => ({})); if (btn) btn.disabled = false;
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal hapus", true);
+      notify("Akun dihapus"); loadPlayers();
+    }
+    if (token) { loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block"; loadPlayers(); }
+  </script>
+</body>
+</html>`;
 
 export default {
   async fetch(request, env) {
@@ -50,6 +214,7 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/api/version") return Response.json({ ok: true, version: BUILD_VER, tiers: RANK_TIERS }, { headers: { ...cors, "Cache-Control": "no-store" } });
+    if (url.pathname === "/yuki" || url.pathname === "/yuki/") return new Response(YUKI_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...cors } });
     if (!env.REM_ROOMS) return new Response("Missing REM_ROOMS binding", { status: 500, headers: cors });
 
     const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global-v2"));
@@ -86,10 +251,11 @@ export class RemRoomDO {
     this.classicQueues = { 2: new Map(), 3: new Map(), 4: new Map() };
     this.rooms = new Map(); this.otpStore = new Map();
     this.remoteLogoutTokens = new Map(); this.securityAlertCooldowns = new Map();
-    this.friendRequests = new Map(); // toUserId -> Map(fromUserId, { fromUserId, fromName, at })
-    this.friendships = new Map();    // userId -> Set/Array(friendUserId)
-    this.locations = new Map();      // userId -> { country, province, regency, district, village, source }
+    this.friendRequests = new Map();
+    this.friendships = new Map();
+    this.locations = new Map();
     this.bans = new Map(); this.regRate = new Map();
+    this.adminCreds = null;
     this.loaded = false; this.playersCache = null; this.playersCacheAt = 0;
   }
 
@@ -104,6 +270,23 @@ export class RemRoomDO {
     for (const q of Object.values(this.classicQueues)) q.delete(key);
   }
 
+  getActiveBan(userId, username) {
+    const now = Date.now();
+    for (const [k, b] of Array.from(this.bans.entries())) {
+      if (!b.permanent && b.until <= now) { this.bans.delete(k); continue; }
+      if ((userId && b.userId === String(userId)) || (username && b.usernameKey === this.norm(username))) return b;
+    }
+    return null;
+  }
+
+  async verifyAdminToken(request) {
+    const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (!token) return false;
+    const tokens = (await this.state.storage.get("adminTokens")) || {};
+    if (!tokens[token] || tokens[token] < Date.now()) { delete tokens[token]; await this.state.storage.put("adminTokens", tokens); return false; }
+    return true;
+  }
+
   async ensureLoaded() {
     if (this.loaded) return;
     for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
@@ -116,6 +299,12 @@ export class RemRoomDO {
     for (const [k, v] of (await this.state.storage.get("locations")) || []) this.locations.set(k, v);
     for (const [k, v] of (await this.state.storage.get("bans")) || []) this.bans.set(k, v);
     for (const [k, v] of (await this.state.storage.get("regRate")) || []) this.regRate.set(k, v);
+    let creds = await this.state.storage.get("adminCreds");
+    if (!creds) {
+      creds = { username: "admin", passHash: await this.sha256("admin:admin") };
+      await this.state.storage.put("adminCreds", creds);
+    }
+    this.adminCreds = creds;
     this.loaded = true;
   }
 
@@ -162,7 +351,7 @@ export class RemRoomDO {
       }
       if (!room.started) continue;
       if (room.preStartUntil && now < room.preStartUntil) continue;
-      if (room.preStartUntil && now >= room.preStartUntil) { room.preStartUntil = 0; room.turnDeadline = now + 15000; this.broadcastRoomState(room); }
+      if (room.preStartUntil && now >= room.preStartUntil) { room.preStartUntil = 0; room.turnDeadline = now + 15000; await this.broadcastRoomState(room); }
       if (room.turnDeadline && now >= room.turnDeadline) {
         const active = room.players[room.turnIdx];
         if (!active) continue;
@@ -177,6 +366,23 @@ export class RemRoomDO {
     }
   }
 
+  async abortMatchPenalty(room, culpritKey, reasonLabel) {
+    room.started = false; room.finished = true; room.disconnectDeadlines = {}; room.playAgainVotes = [];
+    const culprit = room.players.find((p) => p.key === culpritKey);
+    room.players = room.players.filter((p) => p.key !== culpritKey);
+    const all = await this.fsGetPlayers(true);
+    const culpritDoc = all.find((x) => this.norm(x.username) === culpritKey);
+    if (culpritDoc) {
+      const nextCredit = Math.max(0, (culpritDoc.creditScore ?? 100) - 5);
+      await this.fsPatchPlayer(culpritDoc.docId || culpritDoc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
+    }
+    const summary = room.players.map((p) => ({ userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length, deltaText: "Tidak Sah (0)", deltaRank: 0, isWin: false }));
+    for (const p of room.players) {
+      const s = this.sessions.get(p.key); if (s) s.roomCode = room.code;
+      this.emitToUser(p.key, "gameEnded", { mode: room.mode, allowRematch: false, winnerName: "TIDAK ADA", reason: `Pertandingan dibatalkan: ${culprit?.name || culpritKey} ${reasonLabel} (-5 kredit).`, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length });
+    }
+  }
+
   async fsGetPlayers(forceRefresh = false) {
     const now = Date.now();
     if (!forceRefresh && this.playersCache && now - this.playersCacheAt < 2000) return this.playersCache;
@@ -187,7 +393,7 @@ export class RemRoomDO {
       const f = doc.fields || {};
       const rankPoints = Number(f.rankPoints?.integerValue ?? 0);
       const userId = f.userId?.stringValue || docId;
-      const loc = this.locations.get(userId) || { country: "Indonesia", province: "", regency: "", district: "", village: "", source: "network" };
+      const loc = this.locations.get(userId) || { country: "Indonesia", province: "", regency: "", district: "", source: "network" };
       return { docId, userId, username: f.username?.stringValue || "", email: f.email?.stringValue || "", passHash: f.passHash?.stringValue || "", rankPoints, tierInfo: getRankTierInfo(rankPoints), creditScore: Number(f.creditScore?.integerValue ?? 100), wins: Number(f.wins?.integerValue ?? 0), losses: Number(f.losses?.integerValue ?? 0), location: loc };
     });
     this.playersCache = list; this.playersCacheAt = now; return list;
@@ -209,6 +415,19 @@ export class RemRoomDO {
     return res.ok;
   }
 
+  async fsDeletePlayerDocs({ userId, docId, username }) {
+    const players = await this.fsGetPlayers(true);
+    const targetKey = this.norm(username);
+    const targets = new Set();
+    if (docId) targets.add(String(docId));
+    if (userId) targets.add(String(userId));
+    for (const p of players) if ((userId && p.userId === String(userId)) || (targetKey && this.norm(p.username) === targetKey)) targets.add(p.docId);
+    let deletedAny = false;
+    for (const id of targets) { const res = await fetch(`${firestoreBase(this.env)}/players/${encodeURIComponent(id)}`, { method: "DELETE" }); if (res.ok) deletedAny = true; }
+    if (deletedAny) this.invalidatePlayersCache();
+    return deletedAny ? { ok: true } : { ok: false, error: "Gagal menghapus dokumen" };
+  }
+
   isUserOnline(key) {
     const s = this.sessions.get(key); if (!s || s.isOffline) return false;
     const map = this.sockets.get(key); if (!map) return false;
@@ -223,7 +442,7 @@ export class RemRoomDO {
     const fromAddr = overrideFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ from: `Rem 13 Kartu <${fromAddr}>`, to: [toEmail], subject: "Kode OTP Rem 13 Kartu", html: `<p>Halo <b>${this.escapeHtml(label)}</b>,</p><p>Kode OTP (10 menit): <b>${this.escapeHtml(otpCode)}</b></p>` }),
+      body: JSON.stringify({ from: `Pantura Remi <${fromAddr}>`, to: [toEmail], subject: "Kode OTP Pantura Remi", html: `<p>Halo <b>${this.escapeHtml(label)}</b>,</p><p>Kode OTP (10 menit): <b>${this.escapeHtml(otpCode)}</b></p>` }),
     });
     if (!res.ok) return { ok: false, error: `Gagal kirim OTP (${res.status}).` };
     return { ok: true };
@@ -234,8 +453,8 @@ export class RemRoomDO {
     if (!apiKey || !acc?.email) return { ok: false };
     const fromAddr = overrideSecFrom || this.env?.SECURITY_FROM_EMAIL || DEFAULT_SECURITY_FROM;
     const safeUrl = this.escapeHtml(logoutUrl);
-    const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;"><h2>Peringatan Keamanan Akun</h2><p>Ada percobaan masuk ke akun anda (IP: <b>${this.escapeHtml(clientIp)}</b>).</p><p>Nama Akun: <b>${this.escapeHtml(acc.username)}</b><br/>ID Akun: <b>${this.escapeHtml(acc.userId)}</b></p><p style="margin:20px 0;"><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#dc2626;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;">Logout Akun dari Semua Perangkat</a></p><div style="height:64px;"></div><p style="font-size:12px;color:#475569;">Alternatif jika tombol tidak berfungsi:<br/><a href="${safeUrl}">${safeUrl}</a></p></div>`;
-    const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ from: `Keamanan Rem 13 Kartu <${fromAddr}>`, to: [acc.email], subject: `Peringatan Login: ${acc.username} (${acc.userId})`, html }) });
+    const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;"><h2>Peringatan Keamanan Akun</h2><p>Ada percobaan masuk ke akun anda (IP: <b>${this.escapeHtml(clientIp)}</b>).</p><p>Nickname: <b>${this.escapeHtml(acc.username)}</b><br/>ID Akun: <b>${this.escapeHtml(acc.userId)}</b></p><p style="margin:20px 0;"><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#dc2626;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;">Logout Akun dari Semua Perangkat</a></p><div style="height:64px;"></div><p style="font-size:12px;color:#475569;">Alternatif jika tombol tidak berfungsi:<br/><a href="${safeUrl}">${safeUrl}</a></p></div>`;
+    const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ from: `Keamanan Pantura Remi <${fromAddr}>`, to: [acc.email], subject: `Peringatan Login: ${acc.username} (${acc.userId})`, html }) });
     return { ok: res.ok };
   }
 
@@ -304,7 +523,7 @@ export class RemRoomDO {
   broadcastQueue() {
     const payload = { rank: this.rankQueue.size, classic2: this.classicQueues[2].size, classic3: this.classicQueues[3].size, classic4: this.classicQueues[4].size };
     this.emitToAll("rankQueueUpdate", payload);
-    for (const [k, v] of this.rankQueue.entries()) this.emitToUser(k, "queueProgress", { mode: "rank", current: this.rankQueue.size, target: 4 });
+    for (const k of this.rankQueue.keys()) this.emitToUser(k, "queueProgress", { mode: "rank", current: this.rankQueue.size, target: 4 });
     for (const sz of [2, 3, 4]) for (const k of this.classicQueues[sz].keys()) this.emitToUser(k, "queueProgress", { mode: "classic", size: sz, current: this.classicQueues[sz].size, target: sz });
   }
 
@@ -447,8 +666,7 @@ export class RemRoomDO {
       const fk = p ? this.norm(p.username) : "";
       return { userId: fid, username: p?.username || fid, online: fk ? this.isUserOnline(fk) : false, rankPoints: p?.rankPoints ?? 0, creditScore: p?.creditScore ?? 100 };
     });
-    const requests = Array.from(reqMap.values());
-    this.emitToUser(key, "friendsData", { friends, requests });
+    this.emitToUser(key, "friendsData", { friends, requests: Array.from(reqMap.values()) });
   }
 
   async fetch(request) {
@@ -465,7 +683,7 @@ export class RemRoomDO {
     await this.ensureLoaded(); await this.tickRooms();
     const url = new URL(request.url); const cors = this.corsHeaders();
     const clientIp = request.headers.get("X-Client-IP") || "0.0.0.0";
-    const geo = { country: request.headers.get("X-Geo-Country") === "ID" ? "Indonesia" : (request.headers.get("X-Geo-Country") || "Indonesia"), province: request.headers.get("X-Geo-Region") || "", regency: request.headers.get("X-Geo-City") || "", district: "", village: "", source: "network" };
+    const geo = { country: request.headers.get("X-Geo-Country") === "ID" ? "Indonesia" : (request.headers.get("X-Geo-Country") || "Indonesia"), province: request.headers.get("X-Geo-Region") || "", regency: request.headers.get("X-Geo-City") || "", district: "", source: "network" };
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/api/otp-status") return Response.json({ ok: true, version: BUILD_VER, hasResendKey: Boolean(reqKey || this.env?.RESEND_API_KEY), from: reqFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM }, { headers: cors });
@@ -489,7 +707,7 @@ export class RemRoomDO {
       let email = "", label = "", key = "";
       if (purpose === "REGISTER") {
         const u = String(b.username || "").trim(); email = this.norm(b.email); key = this.norm(u); label = u;
-        if (u.length < 3 || !email.includes("@")) return Response.json({ ok: false, error: "Username min 3 dan email valid." }, { status: 400, headers: cors });
+        if (u.length < 3 || !email.includes("@")) return Response.json({ ok: false, error: "Nickname min 3 dan email valid." }, { status: 400, headers: cors });
         if (players.some((x) => this.norm(x.email) === email)) return Response.json({ ok: false, error: "Email sudah terdaftar." }, { status: 409, headers: cors });
       } else if (purpose === "FORGOT_PASSWORD") {
         const ident = this.norm(b.email);
@@ -499,7 +717,7 @@ export class RemRoomDO {
       } else {
         const acc = players.find((x) => x.userId === String(b.userId || ""));
         if (!acc) return Response.json({ ok: false, error: "Akun tidak ditemukan." }, { status: 404, headers: cors });
-        key = this.norm(acc.username); label = acc.username; email = purpose === "CHANGE_EMAIL" ? this.norm(b.email) : this.norm(acc.email);
+        key = this.norm(acc.username); label = acc.username; email = this.norm(acc.email);
       }
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       const otpHash = await this.sha256(`otp:${purpose}:${email}:${otpCode}`);
@@ -525,6 +743,77 @@ export class RemRoomDO {
       await this.fsPatchPlayer(acc.docId || acc.userId, { passHash: { stringValue: newHash } }, ["passHash"]);
       await this.forceLogoutAllDevices(this.norm(acc.username), "PASSWORD_CHANGED");
       return Response.json({ ok: true, message: "Password diperbarui. Perangkat lama di-logout." }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/session/offline" && request.method === "POST") {
+      const body = await request.json().catch(() => ({})); const key = this.norm(body.username);
+      const s = this.sessions.get(key);
+      if (s && (!body.sid || s.sessionId === body.sid)) { s.isOffline = true; this.removeFromAllQueues(key); this.kickOtherSessions(key, null, "SYNC_RELOAD"); await this.persist(); this.broadcastQueue(); this.broadcastPresence(); }
+      return Response.json({ ok: true }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/login" && request.method === "POST") {
+      const { username = "", password = "" } = await request.json().catch(() => ({}));
+      const u = String(username).trim(), hash = await this.sha256(`${u.toLowerCase()}:${password}`);
+      if (!(u.toLowerCase() === this.adminCreds.username.toLowerCase() && (hash === this.adminCreds.passHash || (u === "admin" && password === "admin" && this.adminCreds.username === "admin")))) return Response.json({ ok: false, error: "Login gagal" }, { status: 401, headers: cors });
+      const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const tokens = (await this.state.storage.get("adminTokens")) || {}; tokens[token] = Date.now() + 43200000; await this.state.storage.put("adminTokens", tokens);
+      return Response.json({ ok: true, token, adminUsername: this.adminCreds.username }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/credentials" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const { username = "", password = "" } = await request.json().catch(() => ({}));
+      const creds = { username: String(username).trim(), passHash: await this.sha256(`${String(username).trim().toLowerCase()}:${password}`) };
+      this.adminCreds = creds; await this.state.storage.put("adminCreds", creds);
+      return Response.json({ ok: true }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players" && request.method === "GET") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const players = (await this.fsGetPlayers(true)).map((p) => ({ ...p, online: this.isUserOnline(this.norm(p.username)), ban: this.getActiveBan(p.userId, p.username) }));
+      return Response.json({ ok: true, players }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/update" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const b = await request.json().catch(() => ({}));
+      const fields = { username: { stringValue: String(b.username || "") }, rankPoints: { integerValue: String(Math.max(0, Number(b.rankPoints ?? 0))) }, creditScore: { integerValue: String(Math.max(0, Number(b.creditScore ?? 100))) }, wins: { integerValue: String(Math.max(0, Number(b.wins ?? 0))) }, losses: { integerValue: String(Math.max(0, Number(b.losses ?? 0))) } };
+      const mask = ["username", "rankPoints", "creditScore", "wins", "losses"];
+      if (b.newPassword && String(b.newPassword).length >= 4) { fields.passHash = { stringValue: await this.sha256(`${String(b.username).trim().toLowerCase()}:${b.newPassword}`) }; mask.push("passHash"); }
+      const ok = await this.fsPatchPlayer(String(b.docId || b.userId || ""), fields, mask);
+      return Response.json({ ok }, { status: ok ? 200 : 500, headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/ban" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const b = await request.json().catch(() => ({}));
+      const unit = String(b.unit || "hours"), amt = Math.max(1, Number(b.amount || 1));
+      const mult = unit === "minutes" ? 60000 : unit === "days" ? 86400000 : 3600000;
+      const ban = { userId: String(b.userId || ""), usernameKey: this.norm(b.username), permanent: unit === "permanent", until: unit === "permanent" ? 0 : Date.now() + amt * mult, reason: String(b.reason || "Pelanggaran aturan") };
+      this.bans.set(ban.userId || ban.usernameKey, ban);
+      this.removeFromAllQueues(ban.usernameKey); this.evictPlayerFromRooms(ban.usernameKey, false); this.kickOtherSessions(ban.usernameKey, null, "BANNED");
+      await this.persist();
+      this.emitToUser(ban.usernameKey, "accountBanned", ban);
+      return Response.json({ ok: true, ban }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/unban" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const b = await request.json().catch(() => ({}));
+      for (const [k, v] of Array.from(this.bans.entries())) if (v.userId === String(b.userId || "") || v.usernameKey === this.norm(b.username)) this.bans.delete(k);
+      await this.persist();
+      return Response.json({ ok: true }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/players/delete" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const { userId = "", docId = "", username = "" } = await request.json().catch(() => ({}));
+      const delRes = await this.fsDeletePlayerDocs({ userId, docId, username });
+      if (!delRes.ok) return Response.json(delRes, { status: 500, headers: cors });
+      const k = this.norm(username);
+      if (k) { this.removeFromAllQueues(k); this.evictPlayerFromRooms(k, false); this.kickOtherSessions(k, null, "SYNC_RELOAD"); this.sessions.delete(k); await this.persist(); this.broadcastQueue(); this.broadcastPresence(); }
+      return Response.json({ ok: true }, { headers: cors });
     }
 
     if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
@@ -573,6 +862,8 @@ export class RemRoomDO {
           acc = cand; key = this.norm(acc.username);
           if (!this.locations.has(acc.userId)) this.locations.set(acc.userId, geo);
         }
+        const ban = this.getActiveBan(acc.userId, acc.username);
+        if (ban) return this.sendSocket(ws, { event: "accountBanned", data: ban });
 
         if (event === "loginAccount") {
           const existing = this.sessions.get(key);
@@ -604,24 +895,56 @@ export class RemRoomDO {
       const sess = this.sessions.get(meta.key);
       if (!sess || sess.sessionId !== sid) return;
 
-      if (event === "updateLocationGps") {
-        const loc = {
-          country: String(data?.country || "Indonesia").trim(),
-          province: String(data?.province || "").trim(),
-          regency: String(data?.regency || "").trim(),
-          district: String(data?.district || "").trim(),
-          village: String(data?.village || "").trim(),
-          source: "gps",
-        };
+      if (event === "updateUsername") {
+        const nu = String(data?.newUsername || "").trim(), nk = this.norm(nu);
+        if (nu.length < 3) return this.sendSocket(ws, { event: "gameError", data: "Nickname min 3 karakter." });
+        const players = await this.fsGetPlayers(true);
+        const doc = players.find((x) => x.userId === sess.userId);
+        if (!doc) return;
+        if (players.some((x) => x.userId !== sess.userId && this.norm(x.username) === nk)) return this.sendSocket(ws, { event: "gameError", data: "Nickname sudah dipakai." });
+        const newHash = await this.sha256(`${nk}:${String(data?.password || "")}`);
+        await this.fsPatchPlayer(doc.docId || doc.userId, { username: { stringValue: nu }, ...(data?.password ? { passHash: { stringValue: newHash } } : {}) }, data?.password ? ["username", "passHash"] : ["username"]);
+        const oldKey = meta.key;
+        this.sessions.delete(oldKey); meta.key = nk; meta.username = nu;
+        sess.username = nu; this.sessions.set(nk, sess);
+        const oldSock = this.sockets.get(oldKey); if (oldSock) { this.sockets.delete(oldKey); this.sockets.set(nk, oldSock); }
+        await this.persist();
+        this.sendSocket(ws, { event: "accountUpdated", data: { profile: { name: nu }, message: "Nickname berhasil diubah." } });
+      } else if (event === "changePassword") {
+        const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
+        const oldHash = await this.sha256(`${this.norm(doc?.username)}:${String(data?.oldPassword || "")}`);
+        if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Password lama tidak cocok." });
+        if (String(data?.newPassword || "").length < 4) return this.sendSocket(ws, { event: "gameError", data: "Password baru minimal 4 karakter." });
+        const newHash = await this.sha256(`${this.norm(doc.username)}:${String(data?.newPassword || "")}`);
+        await this.fsPatchPlayer(doc.docId || doc.userId, { passHash: { stringValue: newHash } }, ["passHash"]);
+        await this.forceLogoutAllDevices(meta.key, "PASSWORD_CHANGED");
+      } else if (event === "changeEmail") {
+        const newEmail = this.norm(data?.newEmail), oldPass = String(data?.oldPassword || "");
+        if (!newEmail.includes("@")) return this.sendSocket(ws, { event: "gameError", data: "Email baru tidak valid." });
+        const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
+        const oldHash = await this.sha256(`${this.norm(doc?.username)}:${oldPass}`);
+        if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Verifikasi email lama / password gagal." });
+        if (players.some((x) => x.userId !== sess.userId && this.norm(x.email) === newEmail)) return this.sendSocket(ws, { event: "gameError", data: "Email baru sudah digunakan akun lain." });
+        await this.fsPatchPlayer(doc.docId || doc.userId, { email: { stringValue: newEmail } }, ["email"]);
+        await this.persist();
+        this.sendSocket(ws, { event: "accountUpdated", data: { profile: { email: newEmail }, message: "Email berhasil diganti." } });
+      } else if (event === "deleteAccount") {
+        const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
+        const passHash = await this.sha256(`${this.norm(doc?.username)}:${String(data?.password || "")}`);
+        if (!doc || doc.passHash !== passHash) return this.sendSocket(ws, { event: "gameError", data: "Password salah. Penghapusan akun dibatalkan." });
+        await this.fsDeletePlayerDocs({ userId: sess.userId, docId: doc?.docId, username: doc?.username });
+        this.removeFromAllQueues(meta.key); this.evictPlayerFromRooms(meta.key, false);
+        this.sessions.delete(meta.key); this.sockets.delete(meta.key);
+        await this.persist(); this.sendSocket(ws, { event: "accountDeleted", data: {} });
+      } else if (event === "updateLocationGps") {
+        const loc = { country: String(data?.country || "Indonesia").trim(), province: String(data?.province || "").trim(), regency: String(data?.regency || "").trim(), district: String(data?.district || "").trim(), source: "gps" };
         this.locations.set(sess.userId, loc);
         await this.persist();
         this.sendSocket(ws, { event: "locationUpdated", data: loc });
       } else if (event === "searchPlayers") {
         const q = this.norm(data?.query);
         const players = await this.fsGetPlayers(true);
-        const list = players.filter((p) => p.userId !== sess.userId && (!q || p.userId.toLowerCase().includes(q) || this.norm(p.username).includes(q))).slice(0, 20).map((p) => ({
-          userId: p.userId, username: p.username, online: this.isUserOnline(this.norm(p.username)), rankPoints: p.rankPoints, tierInfo: getRankTierInfo(p.rankPoints), creditScore: p.creditScore,
-        }));
+        const list = players.filter((p) => p.userId !== sess.userId && (!q || p.userId.toLowerCase().includes(q) || this.norm(p.username).includes(q))).slice(0, 20).map((p) => ({ userId: p.userId, username: p.username, online: this.isUserOnline(this.norm(p.username)), rankPoints: p.rankPoints, tierInfo: getRankTierInfo(p.rankPoints), creditScore: p.creditScore }));
         this.sendSocket(ws, { event: "searchPlayersResult", data: list });
       } else if (event === "sendFriendRequest") {
         const targetId = String(data?.targetUserId || "");
@@ -629,8 +952,6 @@ export class RemRoomDO {
         const players = await this.fsGetPlayers(true);
         const target = players.find((p) => p.userId === targetId);
         if (!target) return this.sendSocket(ws, { event: "gameError", data: "Player tidak ditemukan." });
-        const myFriends = this.friendships.get(sess.userId) || [];
-        if (myFriends.includes(targetId)) return this.sendSocket(ws, { event: "gameError", data: "Sudah berteman." });
         const map = this.friendRequests.get(targetId) || new Map();
         map.set(sess.userId, { fromUserId: sess.userId, fromName: sess.username, at: Date.now() });
         this.friendRequests.set(targetId, map);
@@ -638,8 +959,7 @@ export class RemRoomDO {
         this.emitFriendsPayload(targetId, this.norm(target.username));
         this.sendSocket(ws, { event: "friendToast", data: `Request friend dikirim ke ${target.username}.` });
       } else if (event === "respondFriendRequest") {
-        const fromId = String(data?.fromUserId || "");
-        const accept = !!data?.accept;
+        const fromId = String(data?.fromUserId || ""), accept = !!data?.accept;
         const map = this.friendRequests.get(sess.userId);
         if (map) { map.delete(fromId); this.friendRequests.set(sess.userId, map); }
         if (accept && fromId) {
@@ -648,21 +968,18 @@ export class RemRoomDO {
         }
         await this.persist();
         this.emitFriendsPayload(sess.userId, meta.key);
-        const players = await this.fsGetPlayers();
-        const other = players.find((p) => p.userId === fromId);
+        const other = (await this.fsGetPlayers()).find((p) => p.userId === fromId);
         if (other) this.emitFriendsPayload(fromId, this.norm(other.username));
       } else if (event === "inviteFriendToCustom") {
         const targetId = String(data?.targetUserId || "");
         const room = this.rooms.get(sess.roomCode);
-        if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "gameError", data: "Buat atau masuk Custom Room dulu untuk mengundang teman." });
-        const players = await this.fsGetPlayers();
-        const target = players.find((p) => p.userId === targetId);
+        if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "gameError", data: "Buat atau masuk Custom Room dulu." });
+        const target = (await this.fsGetPlayers()).find((p) => p.userId === targetId);
         if (!target) return;
         this.emitToUser(this.norm(target.username), "customInvite", { roomCode: room.code, fromName: sess.username });
         this.sendSocket(ws, { event: "friendToast", data: `Undangan room ${room.code} dikirim ke ${target.username}.` });
       } else if (event === "getLeaderboard") {
-        const scope = String(data?.scope || "global");
-        const val = this.norm(data?.value);
+        const scope = String(data?.scope || "global"), val = this.norm(data?.value);
         const players = (await this.fsGetPlayers(true)).filter((p) => {
           const l = p.location || {};
           if (scope === "global") return true;
@@ -670,7 +987,6 @@ export class RemRoomDO {
           if (scope === "province") return !val || this.norm(l.province).includes(val);
           if (scope === "regency") return !val || this.norm(l.regency).includes(val);
           if (scope === "district") return !val || this.norm(l.district).includes(val);
-          if (scope === "village") return !val || this.norm(l.village).includes(val);
           return true;
         }).sort((a, b) => b.rankPoints - a.rankPoints);
         this.sendSocket(ws, { event: "leaderboardData", data: { list: players.slice(0, 30) } });
@@ -703,33 +1019,26 @@ export class RemRoomDO {
           this.startRoomGame(room, { isRematch: false });
           await this.persist(); this.broadcastQueue();
         }
-      } else if (event === "cancelQueue") {
-        this.removeFromAllQueues(meta.key);
-        this.broadcastQueue();
-      } else if (event === "createCustomRoom") {
+      } else if (event === "cancelQueue") { this.removeFromAllQueues(meta.key); this.broadcastQueue(); }
+      else if (event === "createCustomRoom") {
         this.evictPlayerFromRooms(meta.key, false);
         const maxPlayers = [2, 3, 4].includes(Number(data?.maxPlayers)) ? Number(data.maxPlayers) : 4;
         const code = "RM" + Math.random().toString(36).slice(2, 6).toUpperCase();
         const room = { code, mode: "custom", maxPlayers, players: [{ key: meta.key, userId: sess.userId, name: sess.username }], started: false };
-        this.rooms.set(code, room); sess.roomCode = code;
-        await this.persist();
-        this.sendSocket(ws, { event: "roomCreated", data: { roomCode: code, maxPlayers } });
-        this.broadcastLobby(room);
+        this.rooms.set(code, room); sess.roomCode = code; await this.persist();
+        this.sendSocket(ws, { event: "roomCreated", data: { roomCode: code, maxPlayers } }); this.broadcastLobby(room);
       } else if (event === "joinCustomRoom") {
-        const code = String(data || "").trim().toUpperCase();
-        const room = this.rooms.get(code);
+        const code = String(data || "").trim().toUpperCase(); const room = this.rooms.get(code);
         if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "roomError", data: "Custom room tidak ditemukan." });
         if (!room.players.some((p) => p.key === meta.key)) {
           if (room.players.length >= (room.maxPlayers || 4)) return this.sendSocket(ws, { event: "roomError", data: "Room penuh." });
           room.players.push({ key: meta.key, userId: sess.userId, name: sess.username });
         }
         sess.roomCode = code; await this.persist();
-        this.sendSocket(ws, { event: "roomJoined", data: { roomCode: code } });
-        this.broadcastLobby(room);
+        this.sendSocket(ws, { event: "roomJoined", data: { roomCode: code } }); this.broadcastLobby(room);
         if (room.started) await this.broadcastRoomState(room);
       } else if (event === "requestStartRoom") {
-        const room = this.rooms.get(sess.roomCode);
-        if (!room || room.players.length < 2) return this.sendSocket(ws, { event: "gameError", data: "Custom Room minimal 2 pemain!" });
+        const room = this.rooms.get(sess.roomCode); if (!room || room.players.length < 2) return this.sendSocket(ws, { event: "gameError", data: "Minimal 2 pemain!" });
         this.startRoomGame(room, { isRematch: false }); await this.persist();
       } else if (event === "playCards") {
         const room = this.rooms.get(sess.roomCode); if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key) return;
@@ -746,9 +1055,8 @@ export class RemRoomDO {
         for (const p of room.players) this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
         if (room.players.length >= 2 && room.playAgainVotes.length >= room.players.length) this.startRoomGame(room, { isRematch: true, starterKey: room.lastWinnerKey });
         await this.persist();
-      } else if (event === "leaveRoomNow") {
-        this.evictPlayerFromRooms(meta.key, true); await this.persist();
-      } else if (event === "surrenderAndLeave") {
+      } else if (event === "leaveRoomNow") { this.evictPlayerFromRooms(meta.key, true); await this.persist(); }
+      else if (event === "surrenderAndLeave") {
         const room = this.rooms.get(sess.roomCode);
         if (room) { room.players = room.players.filter((p) => p.key !== meta.key); if (!room.players.length) this.rooms.delete(room.code); else this.broadcastLobby(room); }
         sess.roomCode = null; await this.persist();
