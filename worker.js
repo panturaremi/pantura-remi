@@ -1,7 +1,7 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-rem4-fh-v8";
-const OFFLINE_ROOM_TIMEOUT_MS = 10000;
+const BUILD_VER = "2026.12.23-rem4-fh-v9";
+const OFFLINE_ROOM_TIMEOUT_MS = 60000;
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
@@ -320,7 +320,7 @@ export class RemRoomDO {
           if (!this.isUserOnline(dcKey) && now >= deadline) {
             delete room.disconnectDeadlines[dcKey];
             if (room.started) {
-              await this.abortMatchPenalty(room, dcKey, "offline >10 detik");
+              await this.abortMatchPenalty(room, dcKey, "offline >1 menit");
               this.rooms.delete(code);
               break;
             }
@@ -896,15 +896,18 @@ export class RemRoomDO {
         this.kickOtherSessions(key, sid, "SYNC_RELOAD");
         meta.key = key; meta.username = acc.username;
         this.clearRoomDisconnect(key);
-        const activeRoom = this.findActiveStartedRoom(key);
+        const activeRoom = this.findActiveRoom(key);
         const activeRoomCode = activeRoom?.code || null;
         this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: activeRoomCode, isOffline: false, lastSeen: Date.now() });
         let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); }
         map.set(sid, ws);
         await this.persist();
-        this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, rankPoints: acc.rankPoints, creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses }, activeRoomCode } });
+        this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, rankPoints: acc.rankPoints, creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses }, activeRoomCode, roomStarted: !!activeRoom?.started } });
         this.broadcastPresence();
-        if (activeRoom) this.broadcastRoomState(activeRoom);
+        if (activeRoom) {
+          if (activeRoom.started) this.broadcastRoomState(activeRoom);
+          else this.broadcastLobby(activeRoom);
+        }
         return;
       }
 
@@ -1020,9 +1023,9 @@ export class RemRoomDO {
     });
   }
 
-  findActiveStartedRoom(key) {
+  findActiveRoom(key) {
     for (const room of this.rooms.values()) {
-      if (room.started && room.players.some((p) => p.key === key)) return room;
+      if (!room.finished && room.players.some((p) => p.key === key)) return room;
     }
     return null;
   }
