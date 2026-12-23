@@ -1,6 +1,6 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-rem4-fh-v6";
+const BUILD_VER = "2026.12.23-rem4-fh-v7";
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
@@ -183,7 +183,7 @@ export default {
       const assetRes = await env.ASSETS.fetch(request);
       if (assetRes.status !== 404) {
         const h = new Headers(assetRes.headers);
-        h.set("Cache-Control", "no-store");
+        h.set("Cache-Control", "no-store, no-cache, must-revalidate");
         Object.entries(cors).forEach(([k, v]) => h.set(k, v));
         return new Response(assetRes.body, { status: assetRes.status, headers: h });
       }
@@ -613,7 +613,6 @@ export class RemRoomDO {
     return deck;
   }
 
-  // Chance sangat kecil (~0.2%) untuk memaksa 1 pemain mendapat 4 kartu 2 (REM 4)
   dealWithRareRem4(players) {
     const deck = this.buildDeck();
     const hands = {};
@@ -651,7 +650,6 @@ export class RemRoomDO {
     if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", len: 3, top: sorted[2].power, cards: sorted };
     if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", len: 4, top: sorted[3].power, cards: sorted };
 
-    // Full House: 5 kartu (3 tris + 2 pair)
     if (sorted.length === 5) {
       const counts = new Map();
       for (const c of sorted) counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
@@ -685,7 +683,6 @@ export class RemRoomDO {
       return ["SINGLE", "PAIR", "TRIPLE", "FULL_HOUSE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
     }
     if (!lastPlay) return true;
-    // REM bebas kembang: kartu 2 jenis kembang apa pun bisa melawan SINGLE 2
     if (lastPlay.type === "SINGLE" && RANKS[Math.floor(lastPlay.top / 4)] === "2") {
       if (combo.type === "SINGLE" && combo.rank === "2") return true;
       if (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5)) return true;
@@ -708,7 +705,6 @@ export class RemRoomDO {
     room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {};
     room.hands = this.dealWithRareRem4(room.players);
 
-    // Cek REM 4 (memegang 4 kartu 2) -> langsung menang, 3 pemain lain kalah
     const rem4Owner = room.players.find((p) => (room.hands[p.key] || []).filter((c) => c.rank === "2").length === 4);
     if (rem4Owner) {
       room.preStartUntil = 0;
