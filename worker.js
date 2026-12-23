@@ -1,22 +1,21 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-yuki-account-geo-v17";
-const OFFLINE_ROOM_TIMEOUT_MS = 60000;
+const BUILD_VER = "2026.12.23-yuki-bright-tiers-v18";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 15 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
 const DEFAULT_SECURITY_FROM = "security@panturaremi.my.id";
 
 const RANK_TIERS = [
-  { name: "Beginner", min: 0, col: 0, row: 0 },
-  { name: "Triwajik", min: 100, col: 1, row: 0 },
-  { name: "Fiveting", min: 250, col: 2, row: 0 },
-  { name: "Sevenlop", min: 450, col: 0, row: 1 },
-  { name: "Tenwaru", min: 700, col: 1, row: 1 },
-  { name: "Jack Remi", min: 1000, col: 2, row: 1 },
-  { name: "Queen Remi", min: 1400, col: 0, row: 2 },
-  { name: "King Remi", min: 1900, col: 1, row: 2 },
-  { name: "Ace Remi", min: 2500, col: 2, row: 2 },
+  { name: "Beginner", min: 0, col: 0, row: 0, color: "#34d399", bg: "#064e3b", glyph: "3♦" },
+  { name: "Triwajik", min: 100, col: 1, row: 0, color: "#22d3ee", bg: "#164e63", glyph: "♦" },
+  { name: "Fiveting", min: 250, col: 2, row: 0, color: "#38bdf8", bg: "#0c4a6e", glyph: "5" },
+  { name: "Sevenlop", min: 450, col: 0, row: 1, color: "#818cf8", bg: "#312e81", glyph: "7♠" },
+  { name: "Tenwaru", min: 700, col: 1, row: 1, color: "#c084fc", bg: "#581c87", glyph: "10" },
+  { name: "Jack Remi", min: 1000, col: 2, row: 1, color: "#f472b6", bg: "#831843", glyph: "J" },
+  { name: "Queen Remi", min: 1400, col: 0, row: 2, color: "#fb7185", bg: "#881337", glyph: "Q" },
+  { name: "King Remi", min: 1900, col: 1, row: 2, color: "#fbbf24", bg: "#78350f", glyph: "K" },
+  { name: "Ace Remi", min: 2500, col: 2, row: 2, color: "#fde047", bg: "#713f12", glyph: "A♠" },
 ];
 
 function getRankTierInfo(pts) {
@@ -34,6 +33,9 @@ function getRankTierInfo(pts) {
     col: cur.col,
     row: cur.row,
     min: cur.min,
+    color: cur.color,
+    bg: cur.bg,
+    glyph: cur.glyph,
     nextName: next?.name || null,
     nextMin: next?.min ?? null,
     remainingToNext: next ? Math.max(0, next.min - n) : 0,
