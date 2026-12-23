@@ -17,3 +17,5 @@ binding = "ASSETS"
 
 [vars]
 FIREBASE_PROJECT_ID = "pantura-remi"
+OTP_FROM_EMAIL = "otp@panturaremi.my.id"
+
