@@ -83,7 +83,6 @@
     .my-identity-bar { font-size: 0.74rem; color: #a5d6a7; margin-bottom: 5px; background: rgba(255,255,255,0.08); padding: 3px 10px; border-radius: 12px; }
     .controls { display: flex; gap: 5px; margin-bottom: 7px; flex-wrap: wrap; justify-content: center; }
 
-    /* 2 baris: 7 kartu di atas, 6 kartu di bawah */
     .my-hand { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 560px; align-items: center; }
     .hand-row { display: flex; gap: 5px; justify-content: center; width: 100%; }
     .hand-row .card { width: 52px; height: 74px; flex: 0 0 52px; }
@@ -246,7 +245,6 @@
     const queuedEmits = [];
     let savedCred = null;
     let authRetryTimer = null;
-    let autoLoginSent = false;
     let wpTimer = null;
 
     const socket = {
@@ -272,10 +270,6 @@
       ws = new WebSocket(wsUrl);
       ws.onopen = () => {
         setWsNote("Terhubung ke server.");
-        if (savedCred?.username && savedCred?.password && !myProfile && !autoLoginSent) {
-          autoLoginSent = true;
-          ws.send(JSON.stringify({ event: "loginAccount", data: { username: savedCred.username, password: savedCred.password } }));
-        }
         while (queuedEmits.length) ws.send(queuedEmits.shift());
         refreshPresenceHttp();
       };
@@ -382,17 +376,15 @@
       if (!username || !password) return showToast("Isi Username dan Password dulu!");
       savedCred = { username, password };
       localStorage.setItem("rem_auth_cred", JSON.stringify(savedCred));
-      autoLoginSent = true;
       const btn = document.getElementById("authSubmitBtn");
       btn.disabled = true;
-      setWsNote(ws && ws.readyState === WebSocket.OPEN ? "Memproses autentikasi..." : "Menyambungkan WS lalu mengirim...");
+      setWsNote("Memproses autentikasi...");
       socket.emit(authMode === "REGISTER" ? "registerAccount" : "loginAccount", { username, password });
       bindWS();
       clearTimeout(authRetryTimer);
       authRetryTimer = setTimeout(() => {
         if (!myProfile) {
           btn.disabled = false;
-          autoLoginSent = false;
           setWsNote("Timeout respon server.", true);
           showToast("Koneksi lambat / gagal respon server. Coba lagi.");
         }
@@ -400,8 +392,9 @@
     }
 
     function logoutAccount() {
+      socket.emit("leaveRoomNow");
       localStorage.removeItem("rem_auth_cred");
-      savedCred = null; myProfile = null; activeRoomCode = null; currentState = null; autoLoginSent = false;
+      savedCred = null; myProfile = null; activeRoomCode = null; currentState = null;
       document.getElementById("authPassword").value = "";
       document.getElementById("authSubmitBtn").disabled = false;
       switchAuthTab("LOGIN");
@@ -416,13 +409,6 @@
       ["authBox", "mainMenuBox", "leaderboardBox", "myStatsBox", "rankQueueBox", "lobbyBox"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = id === boxId ? "block" : "none";
-      });
-      requestAnimationFrame(() => {
-        overlay.style.display = "flex";
-        ["authBox", "mainMenuBox", "leaderboardBox", "myStatsBox", "rankQueueBox", "lobbyBox"].forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.style.display = id === boxId ? "block" : "none";
-        });
       });
     }
 
@@ -451,8 +437,10 @@
     function votePlayAgain() { const btn = document.getElementById("btnPlayAgain"); btn.disabled = true; btn.textContent = "Menunggu Pemain Lain..."; socket.emit("votePlayAgain"); }
 
     function goToMainMenuImmediate() {
+      socket.emit("leaveRoomNow");
       clearTimeout(autoSkipTimer); activeRoomCode = null; selectedIds.clear(); customHandOrder = []; currentState = null;
       preStartUntil = 0; isEditHandMode = false; swapSourceCardId = null;
+      document.getElementById("roomInfoBadge").textContent = "Room: -";
       if (myProfile) { updateProfileBadge(); showMenuSection("mainMenuBox"); } else showMenuSection("authBox");
     }
 
@@ -559,13 +547,15 @@
     socket.on("wellPlayedEvent", ({ name }) => showWellPlayedBubble(name));
     socket.on("authSuccess", ({ profile, activeRoomCode: rCode }) => {
       clearTimeout(authRetryTimer);
-      myProfile = profile; activeRoomCode = rCode; updateProfileBadge();
+      myProfile = profile;
+      activeRoomCode = rCode || null;
+      updateProfileBadge();
       document.getElementById("authSubmitBtn").disabled = false;
       document.getElementById("myActiveAccountBar").textContent = `Akun Aktif: ${profile.name} (${profile.userId})`;
       setWsNote("");
-      if (!rCode) showMenuSection("mainMenuBox");
+      if (!activeRoomCode) showMenuSection("mainMenuBox");
     });
-    socket.on("authError", m => { clearTimeout(authRetryTimer); autoLoginSent = false; document.getElementById("authSubmitBtn").disabled = false; setWsNote(m, true); showToast(m); });
+    socket.on("authError", m => { clearTimeout(authRetryTimer); document.getElementById("authSubmitBtn").disabled = false; setWsNote(m, true); showToast(m); });
     socket.on("forceLogout", () => { if (localStorage.getItem("rem_auth_cred")) location.reload(); });
     socket.on("roomCreated", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
     socket.on("roomJoined", ({ roomCode }) => { activeRoomCode = roomCode; document.getElementById("displayRoomCode").textContent = roomCode; showMenuSection("lobbyBox"); });
