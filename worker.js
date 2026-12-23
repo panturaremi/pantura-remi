@@ -7,15 +7,15 @@ const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
 const DEFAULT_SECURITY_FROM = "security@panturaremi.my.id";
 
 const RANK_TIERS = [
-  { name: "Beginner", min: 0, col: 0, row: 0, color: "#34d399", bg: "#064e3b", glyph: "3♦" },
-  { name: "Triwajik", min: 100, col: 1, row: 0, color: "#22d3ee", bg: "#164e63", glyph: "♦" },
-  { name: "Fiveting", min: 250, col: 2, row: 0, color: "#38bdf8", bg: "#0c4a6e", glyph: "5" },
-  { name: "Sevenlop", min: 450, col: 0, row: 1, color: "#818cf8", bg: "#312e81", glyph: "7♠" },
-  { name: "Tenwaru", min: 700, col: 1, row: 1, color: "#c084fc", bg: "#581c87", glyph: "10" },
-  { name: "Jack Remi", min: 1000, col: 2, row: 1, color: "#f472b6", bg: "#831843", glyph: "J" },
-  { name: "Queen Remi", min: 1400, col: 0, row: 2, color: "#fb7185", bg: "#881337", glyph: "Q" },
-  { name: "King Remi", min: 1900, col: 1, row: 2, color: "#fbbf24", bg: "#78350f", glyph: "K" },
-  { name: "Ace Remi", min: 2500, col: 2, row: 2, color: "#fde047", bg: "#713f12", glyph: "A♠" },
+  { name: "Beginner", min: 0, col: 0, row: 0, code: "BEG", color: "#34d399", bg: "#064e3b" },
+  { name: "Triwajik", min: 100, col: 1, row: 0, code: "TRW", color: "#22d3ee", bg: "#164e63" },
+  { name: "Fiveting", min: 250, col: 2, row: 0, code: "FIV", color: "#38bdf8", bg: "#0c4a6e" },
+  { name: "Sevenlop", min: 450, col: 0, row: 1, code: "SVL", color: "#818cf8", bg: "#312e81" },
+  { name: "Tenwaru", min: 700, col: 1, row: 1, code: "TNW", color: "#c084fc", bg: "#581c87" },
+  { name: "Jack Remi", min: 1000, col: 2, row: 1, code: "JCK", color: "#f472b6", bg: "#831843" },
+  { name: "Queen Remi", min: 1400, col: 0, row: 2, code: "QUN", color: "#fb7185", bg: "#881337" },
+  { name: "King Remi", min: 1900, col: 1, row: 2, code: "KNG", color: "#fbbf24", bg: "#78350f" },
+  { name: "Ace Remi", min: 2500, col: 2, row: 2, code: "ACE", color: "#fde047", bg: "#713f12" },
 ];
 
 function getRankTierInfo(pts) {
@@ -561,11 +561,18 @@ export class RemRoomDO {
   }
 
   canBeat(combo, lastPlay, room) {
-    if (room?.remActive && room.remHolderKey === room.players[room.turnIdx]?.key) return ["SINGLE", "PAIR", "TRIPLE", "FULL_HOUSE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
+    if (room?.remActive && room.remHolderKey === room.players[room.turnIdx]?.key) {
+      return ["SINGLE", "PAIR", "TRIPLE", "FULL_HOUSE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
+    }
     if (!lastPlay) return true;
-    if (lastPlay.type === "SINGLE" && RANKS[Math.floor(lastPlay.top / 4)] === "2") return (combo.type === "SINGLE" && combo.rank === "2") || combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5);
+    if (lastPlay.type === "SINGLE" && RANKS[Math.floor(lastPlay.top / 4)] === "2") {
+      return (combo.type === "SINGLE" && combo.rank === "2") || combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5);
+    }
     if (room?.remActive && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return true;
-    if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") return combo.top > lastPlay.top;
+    if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") {
+      if (combo.rank === "2") return combo.top > lastPlay.top; // kartu 2 (Rem) bebas kembang apa saja
+      return combo.suit === lastPlay.suit && combo.top > lastPlay.top;
+    }
     if (lastPlay.type === "STRAIGHT_FLUSH") return combo.type === "STRAIGHT_FLUSH" && combo.len === lastPlay.len && combo.top > lastPlay.top;
     if (lastPlay.type === "STRAIGHT") return (combo.type === "STRAIGHT_FLUSH" && combo.len >= lastPlay.len) || (combo.type === "STRAIGHT" && combo.len === lastPlay.len && combo.top > lastPlay.top);
     return combo.type === lastPlay.type && combo.len === lastPlay.len && combo.top > lastPlay.top;
