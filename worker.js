@@ -6,7 +6,7 @@ import { RemRoomDO } from "./src/game/room-engine.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.23-r12";
+const BUILD_VER = "pantura-remi-2026.12.23-r13";
 
 export default {
   async fetch(request, env) {
@@ -53,7 +53,12 @@ export default {
       return handleAdminHttp(request, env, stub, headers, cors);
     }
 
-    if (url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/security/") || url.pathname === "/api/session/offline" || url.pathname === "/api/otp-status") {
+    if (
+      url.pathname.startsWith("/api/auth/") ||
+      url.pathname.startsWith("/api/security/") ||
+      url.pathname === "/api/session/offline" ||
+      url.pathname === "/api/otp-status"
+    ) {
       return handleAuthHttp(request, env, stub, headers, cors);
     }
 
