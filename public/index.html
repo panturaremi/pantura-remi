@@ -51,14 +51,14 @@
     .players-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .p-chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: #0f172a; border: 1px solid #334155; font-size: 0.85rem; color: #f8fafc; }
     .p-chip.turn { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; }
-    .table-area { min-height: 175px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; }
+    .table-area { min-height: 175px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; position: relative; }
+    .game-over-note { font-size: 0.85rem; font-weight: 800; color: #fde047; background: rgba(15,23,42,0.85); border: 1px solid rgba(250,204,21,0.5); padding: 4px 12px; border-radius: 999px; }
     .table-combo-label { font-size: 0.92rem; font-weight: 800; color: #fde047; min-height: 20px; }
     .table-owner-label { font-size: 0.88rem; font-weight: 700; color: #e2e8f0; min-height: 20px; }
     .cards-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 4px; }
-    .pile-stack { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
-    .pile-group { display: flex; flex-direction: column; align-items: center; gap: 4px; background: rgba(15,23,42,0.45); padding: 6px 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
-    .pile-group-cards { display: flex; gap: 4px; }
-    .pile-group-meta { font-size: 0.72rem; color: #fde047; font-weight: 700; }
+    .pile-stack-wrap { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
+    .pile-layer { display: flex; gap: 6px; justify-content: center; align-items: center; position: relative; }
+    .pile-layer + .pile-layer { margin-top: -54px; }
     .fan-hand { display: flex; flex-wrap: nowrap; justify-content: center; align-items: flex-end; overflow-x: auto; padding: 20px 10px 8px; min-height: 118px; }
     .fan-hand .card-btn { margin-left: -18px; position: relative; transition: transform 0.14s ease; flex-shrink: 0; }
     .fan-hand .card-btn:first-child { margin-left: 0; }
@@ -84,7 +84,6 @@
       .my-turn-pill { font-size: 0.68rem; padding: 2px 7px; }
       .p-chip { padding: 4px 8px; font-size: 0.72rem; }
       .table-combo-label, .table-owner-label { font-size: 0.75rem; }
-      .pile-group-meta { font-size: 0.64rem; }
       .result-banner h2 { font-size: 1.15rem; }
       .result-banner { font-size: 0.76rem; padding: 12px; }
       table { font-size: 0.72rem; }
@@ -232,6 +231,7 @@
       </div>
       <div class="players-bar" id="playersBar"></div>
       <div class="table-area">
+        <div class="game-over-note" id="gameOverNote" style="display:none;">Game selesai</div>
         <div class="table-combo-label" id="tableComboLabel"></div>
         <div class="cards-row" id="tableCards"></div>
         <div class="table-owner-label" id="tableOwnerLabel"></div>
@@ -376,7 +376,7 @@
 
     let ws = null, profile = null, gameState = null, manualLogout = false, pendingAuth = null;
     let editHandMode = false, customHandOrder = [], lastHandSignature = "", draggedCardId = null;
-    let resultTimer = null, resultCountdown = 0;
+    let resultTimer = null, endDelayTimer = null, resultCountdown = 0;
     let tiersData = [
       { name: "Beginner", min: 0, code: "BEG", color: "#34d399", bg: "#064e3b" },
       { name: "Triwajik", min: 100, code: "TRW", color: "#22d3ee", bg: "#164e63" },
@@ -402,7 +402,7 @@
       return `<span class="tier-badge-pill">${chip}<span>${t.name}</span></span>`;
     }
 
-    function playSoundEffect(kind, text = "") {
+    function speakText(text) {
       try {
         if ("speechSynthesis" in window && text) {
           const u = new SpeechSynthesisUtterance(text);
@@ -411,6 +411,23 @@
           window.speechSynthesis.speak(u);
         }
       } catch {}
+    }
+
+    function cardRankToSpeech(rank, isCounter = false) {
+      if (rank === "J") return "Joker";
+      if (rank === "Q") return "Queen";
+      if (rank === "K") return "King";
+      if (rank === "A") return "Ace";
+      if (rank === "2") return isCounter ? "Rem" : "2";
+      return String(rank);
+    }
+
+    function playSoundEffect(kind, text = "", opts = {}) {
+      if (kind === "cards" && Array.isArray(opts.ranks) && opts.ranks.length) {
+        speakText(opts.ranks.map(r => cardRankToSpeech(r, !!opts.isCounter)).join(" "));
+      } else if (text) {
+        speakText(text);
+      }
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -419,11 +436,7 @@
         const g = ctx.createGain();
         o.connect(g); g.connect(ctx.destination);
         const now = ctx.currentTime;
-        if (kind === "rem") {
-          o.type = "sawtooth"; o.frequency.setValueAtTime(220, now); o.frequency.exponentialRampToValueAtTime(660, now + 0.32);
-          g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-          o.start(now); o.stop(now + 0.38);
-        } else if (kind === "victory") {
+        if (kind === "victory") {
           o.type = "triangle"; o.frequency.setValueAtTime(523.25, now); o.frequency.setValueAtTime(659.25, now + 0.12); o.frequency.setValueAtTime(783.99, now + 0.24);
           g.gain.setValueAtTime(0.15, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
           o.start(now); o.stop(now + 0.58);
@@ -432,9 +445,9 @@
           g.gain.setValueAtTime(0.12, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
           o.start(now); o.stop(now + 0.58);
         } else {
-          o.type = "sine"; o.frequency.setValueAtTime(360, now); o.frequency.exponentialRampToValueAtTime(240, now + 0.18);
-          g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-          o.start(now); o.stop(now + 0.22);
+          o.type = "sine"; o.frequency.setValueAtTime(360, now); o.frequency.exponentialRampToValueAtTime(240, now + 0.16);
+          g.gain.setValueAtTime(0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          o.start(now); o.stop(now + 0.2);
         }
       } catch {}
     }
@@ -530,11 +543,15 @@
     }
     function cancelMatchmaking() { closeModal("matchModal"); sendWs("cancelQueue"); }
 
-    function clearResultTimer() { if (resultTimer) { clearInterval(resultTimer); resultTimer = null; } }
+    function clearResultTimer() {
+      if (resultTimer) { clearInterval(resultTimer); resultTimer = null; }
+      if (endDelayTimer) { clearTimeout(endDelayTimer); endDelayTimer = null; }
+    }
     function backToMainMenu() {
       clearResultTimer();
       gameState = null; selectedIds.clear(); editHandMode = false; customHandOrder = []; lastHandSignature = ""; draggedCardId = null;
       btnEditCards.textContent = "Edit Kartu";
+      gameOverNote.style.display = "none";
       matchResultBox.innerHTML = "";
       gameControls.style.display = "flex";
       gamePanel.style.display = "none"; lobbyPanel.style.display = "block";
@@ -708,21 +725,17 @@
         `<button type="button" class="p-chip ${p.isTurn ? "turn" : ""}" onclick="openPlayerInfoModal('${p.userId}')">${tierLogoHtml(p.tierInfo, false)}<span>${p.name} (${p.cardCount})${p.disconnected ? " [DC]" : ""}</span></button>`
       ).join("");
 
-      const pile = gameState.tablePile || [];
+      const pile = (gameState.tablePile || []).slice(-3);
       const top = pile.slice(-1)[0];
       tableComboLabel.textContent = top ? (top.label || "") : "";
-      tableOwnerLabel.textContent = top ? `Tumpukan (${pile.length}) — Terakhir: ${top.by}` : "";
+      tableOwnerLabel.textContent = top ? `Tumpukan (${pile.length}/3) — Terakhir: ${top.by}` : "";
       if (!pile.length) {
         tableCards.innerHTML = "";
-      } else if (pile.length === 1) {
-        tableCards.innerHTML = (top.cards || []).map(c =>
-          `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
-        ).join("");
       } else {
-        tableCards.innerHTML = `<div class="pile-stack">` + pile.map(g =>
-          `<div class="pile-group"><div class="pile-group-cards">${(g.cards || []).map(c =>
-            `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}" style="width:44px;height:64px;padding:4px;font-size:0.75rem;"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
-          ).join("")}</div><div class="pile-group-meta">${g.by} • ${g.label || ""}</div></div>`
+        tableCards.innerHTML = `<div class="pile-stack-wrap">` + pile.map((g, idx) =>
+          `<div class="pile-layer" style="z-index:${idx + 1};">` + (g.cards || []).map(c =>
+            `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
+          ).join("") + `</div>`
         ).join("") + `</div>`;
       }
 
@@ -778,29 +791,35 @@
 
     function showMatchResultInRoom(data) {
       clearResultTimer();
-      const isWin = !!data.isWinner;
-      playSoundEffect(isWin ? "victory" : "defeat", isWin ? "Victory" : "Defeat");
+      gameOverNote.style.display = "inline-block";
       gameControls.style.display = "none";
-      resultCountdown = Number(data.staySeconds || 30);
+      matchResultBox.innerHTML = "";
+      const isWin = !!data.isWinner;
       const rows = (data.summary || []).map((s, i) => `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.remaining}</td><td>${s.deltaText}</td></tr>`).join("");
       const rematchBtn = data.allowRematch ? `<button class="btn-green" id="btnVoteRematch" onclick="sendWs('votePlayAgain')">Main Lagi</button>` : "";
-      matchResultBox.innerHTML = `
-        <div class="result-banner ${isWin ? "win" : "lose"}">
-          <h2 style="margin:0 0 6px;color:${isWin ? "#22c55e" : "#ef4444"};">${isWin ? "VICTORY" : "DEFEAT"}</h2>
-          <div style="font-size:0.9rem;color:#e2e8f0;margin-bottom:8px;">Pemenang: <b>${data.winnerName}</b> — ${data.reason || ""}</div>
-          <table><thead><tr><th>#</th><th>Player</th><th>Sisa</th><th>Perubahan</th></tr></thead><tbody>${rows}</tbody></table>
-          <div id="rematchStatus" style="font-size:0.84rem;color:#fde047;margin:10px 0;">Otomatis keluar dari room dalam <b id="resultCd">${resultCountdown}</b> detik</div>
-          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">${rematchBtn}<button class="btn-slate" onclick="sendWs('leaveRoomNow'); backToMainMenu();">Kembali ke Lobby</button></div>
-        </div>`;
-      resultTimer = setInterval(() => {
-        resultCountdown -= 1;
-        const el = document.getElementById("resultCd");
-        if (el) el.textContent = String(Math.max(0, resultCountdown));
-        if (resultCountdown <= 0) {
-          sendWs("leaveRoomNow");
-          backToMainMenu();
-        }
-      }, 1000);
+
+      endDelayTimer = setTimeout(() => {
+        gameOverNote.style.display = "none";
+        playSoundEffect(isWin ? "victory" : "defeat", isWin ? "Victory" : "Defeat");
+        resultCountdown = Number(data.staySeconds || 30);
+        matchResultBox.innerHTML = `
+          <div class="result-banner ${isWin ? "win" : "lose"}">
+            <h2 style="margin:0 0 6px;color:${isWin ? "#22c55e" : "#ef4444"};">${isWin ? "VICTORY" : "DEFEAT"}</h2>
+            <div style="font-size:0.9rem;color:#e2e8f0;margin-bottom:8px;">Pemenang: <b>${data.winnerName}</b> — ${data.reason || ""}</div>
+            <table><thead><tr><th>#</th><th>Player</th><th>Sisa</th><th>Perubahan</th></tr></thead><tbody>${rows}</tbody></table>
+            <div id="rematchStatus" style="font-size:0.84rem;color:#fde047;margin:10px 0;">Masih di room selama <b id="resultCd">${resultCountdown}</b> detik</div>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">${rematchBtn}<button class="btn-slate" onclick="sendWs('leaveRoomNow'); backToMainMenu();">Kembali ke Lobby</button></div>
+          </div>`;
+        resultTimer = setInterval(() => {
+          resultCountdown -= 1;
+          const el = document.getElementById("resultCd");
+          if (el) el.textContent = String(Math.max(0, resultCountdown));
+          if (resultCountdown <= 0) {
+            sendWs("leaveRoomNow");
+            backToMainMenu();
+          }
+        }, 1000);
+      }, 3000);
     }
 
     function connectWs(cb) {
@@ -851,9 +870,9 @@
         else if (event === "freeDiscardNotice") showToast(data, false);
         else if (event === "soundEvent") {
           if (data?.kind === "lewat") playSoundEffect("lewat", "Lewat");
-          else if (data?.kind === "rem") playSoundEffect("rem", "Rem");
+          else if (data?.kind === "cards") playSoundEffect("cards", "", data);
         } else if (event === "gameState") {
-          closeModal("matchModal"); clearResultTimer(); matchResultBox.innerHTML = ""; gameControls.style.display = "flex";
+          closeModal("matchModal"); clearResultTimer(); gameOverNote.style.display = "none"; matchResultBox.innerHTML = ""; gameControls.style.display = "flex";
           gameState = data;
           lobbyPanel.style.display = "none"; gamePanel.style.display = "block";
           renderGame();
@@ -862,7 +881,7 @@
           btnStartRoom.style.display = data.hostUserId === profile?.userId ? "inline-block" : "none";
         } else if (event === "playAgainUpdate") {
           const el = document.getElementById("rematchStatus");
-          if (el) el.innerHTML = `Vote Main Lagi: <b>${data.votesCount}/${data.totalPlayers}</b> (${(data.votedNames || []).join(", ")}) — Keluar otomatis dalam <b id="resultCd">${Math.max(0, resultCountdown)}</b> detik`;
+          if (el) el.innerHTML = `Vote Main Lagi: <b>${data.votesCount}/${data.totalPlayers}</b> (${(data.votedNames || []).join(", ")}) — Masih di room selama <b id="resultCd">${Math.max(0, resultCountdown)}</b> detik`;
         } else if (event === "accountUpdated") {
           if (data?.profile?.name && profile) profile.name = data.profile.name;
           if (data?.profile?.email && profile) {
