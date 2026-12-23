@@ -409,11 +409,20 @@
     }
 
     function showMenuSection(boxId) {
-      document.getElementById("menuOverlay").style.display = "flex";
+      const overlay = document.getElementById("menuOverlay");
+      overlay.style.display = "flex";
       document.getElementById("endOverlay").style.display = "none";
       document.getElementById("endBanner3s").style.display = "none";
       ["authBox", "mainMenuBox", "leaderboardBox", "myStatsBox", "rankQueueBox", "lobbyBox"].forEach(id => {
-        document.getElementById(id).style.display = id === boxId ? "block" : "none";
+        const el = document.getElementById(id);
+        if (el) el.style.display = id === boxId ? "block" : "none";
+      });
+      requestAnimationFrame(() => {
+        overlay.style.display = "flex";
+        ["authBox", "mainMenuBox", "leaderboardBox", "myStatsBox", "rankQueueBox", "lobbyBox"].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.style.display = id === boxId ? "block" : "none";
+        });
       });
     }
 
