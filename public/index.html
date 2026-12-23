@@ -51,14 +51,14 @@
     .players-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .p-chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: #0f172a; border: 1px solid #334155; font-size: 0.85rem; color: #f8fafc; }
     .p-chip.turn { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; }
-    .table-area { min-height: 175px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; position: relative; }
+    .table-area { min-height: 195px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; position: relative; }
+    .prestart-banner { font-size: 0.86rem; font-weight: 800; color: #fde047; background: rgba(15,23,42,0.78); border: 1px solid rgba(250,204,21,0.45); padding: 4px 12px; border-radius: 999px; }
+    .countdown-big { font-size: 2.6rem; font-weight: 900; color: #fde047; text-shadow: 0 4px 16px rgba(0,0,0,0.65); line-height: 1; margin: 4px 0; }
     .game-over-note { font-size: 0.85rem; font-weight: 800; color: #fde047; background: rgba(15,23,42,0.85); border: 1px solid rgba(250,204,21,0.5); padding: 4px 12px; border-radius: 999px; }
+    .table-owner-label { font-size: 0.9rem; font-weight: 800; color: #f8fafc; min-height: 20px; }
     .table-combo-label { font-size: 0.92rem; font-weight: 800; color: #fde047; min-height: 20px; }
-    .table-owner-label { font-size: 0.88rem; font-weight: 700; color: #e2e8f0; min-height: 20px; }
-    .cards-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 4px; }
-    .pile-stack-wrap { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
-    .pile-layer { display: flex; gap: 6px; justify-content: center; align-items: center; position: relative; }
-    .pile-layer + .pile-layer { margin-top: -54px; }
+    .pile-stack-stage { position: relative; width: 220px; height: 108px; display: flex; align-items: center; justify-content: center; }
+    .pile-tilt-layer { position: absolute; display: flex; gap: 4px; align-items: center; justify-content: center; transition: transform 0.2s ease; }
     .fan-hand { display: flex; flex-wrap: nowrap; justify-content: center; align-items: flex-end; overflow-x: auto; padding: 20px 10px 8px; min-height: 118px; }
     .fan-hand .card-btn { margin-left: -18px; position: relative; transition: transform 0.14s ease; flex-shrink: 0; }
     .fan-hand .card-btn:first-child { margin-left: 0; }
@@ -84,6 +84,7 @@
       .my-turn-pill { font-size: 0.68rem; padding: 2px 7px; }
       .p-chip { padding: 4px 8px; font-size: 0.72rem; }
       .table-combo-label, .table-owner-label { font-size: 0.75rem; }
+      .countdown-big { font-size: 2rem; }
       .result-banner h2 { font-size: 1.15rem; }
       .result-banner { font-size: 0.76rem; padding: 12px; }
       table { font-size: 0.72rem; }
@@ -222,26 +223,30 @@
 
     <div class="panel" id="gamePanel" style="display:none;">
       <div id="matchResultBox"></div>
-      <div class="room-head">
-        <div class="turn-head-left">
-          <b id="turnInfo" style="font-size:1rem;">Giliran</b>
-          <span class="my-turn-pill" id="myTurnPill" style="display:none;">GILIRAN ANDA</span>
+      <div id="activeGameChrome">
+        <div class="room-head">
+          <div class="turn-head-left">
+            <b id="turnInfo" style="font-size:1rem;">Giliran</b>
+            <span class="my-turn-pill" id="myTurnPill" style="display:none;">GILIRAN ANDA</span>
+          </div>
+          <button class="btn-red" onclick="sendWs('surrenderAndLeave');">Menyerah</button>
         </div>
-        <button class="btn-red" onclick="sendWs('surrenderAndLeave');">Menyerah</button>
-      </div>
-      <div class="players-bar" id="playersBar"></div>
-      <div class="table-area">
-        <div class="game-over-note" id="gameOverNote" style="display:none;">Game selesai</div>
-        <div class="table-combo-label" id="tableComboLabel"></div>
-        <div class="cards-row" id="tableCards"></div>
-        <div class="table-owner-label" id="tableOwnerLabel"></div>
-      </div>
-      <div class="fan-hand" id="myHand"></div>
-      <div class="mobile-hand" id="myHandMobile"></div>
-      <div id="gameControls" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px;">
-        <button class="btn-slate" id="btnEditCards" onclick="toggleEditHand()">Edit Kartu</button>
-        <button class="btn-green" id="btnPlayCards" onclick="playSelected()">Banting Kartu</button>
-        <button class="btn-red" id="btnPassTurn" onclick="selectedIds.clear(); sendWs('passTurn');">Pass</button>
+        <div class="players-bar" id="playersBar"></div>
+        <div class="table-area">
+          <div class="prestart-banner" id="preStartBanner" style="display:none;"></div>
+          <div class="countdown-big" id="countdownBig" style="display:none;"></div>
+          <div class="game-over-note" id="gameOverNote" style="display:none;">Game selesai</div>
+          <div class="table-owner-label" id="tableOwnerLabel"></div>
+          <div class="table-combo-label" id="tableComboLabel"></div>
+          <div class="cards-row" id="tableCards"></div>
+        </div>
+        <div class="fan-hand" id="myHand"></div>
+        <div class="mobile-hand" id="myHandMobile"></div>
+        <div id="gameControls" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px;">
+          <button class="btn-slate" id="btnEditCards" onclick="toggleEditHand()">Edit Kartu</button>
+          <button class="btn-green" id="btnPlayCards" onclick="playSelected()">Banting Kartu</button>
+          <button class="btn-red" id="btnPassTurn" onclick="selectedIds.clear(); sendWs('passTurn');">Pass</button>
+        </div>
       </div>
     </div>
   </div>
@@ -376,7 +381,8 @@
 
     let ws = null, profile = null, gameState = null, manualLogout = false, pendingAuth = null;
     let editHandMode = false, customHandOrder = [], lastHandSignature = "", draggedCardId = null;
-    let resultTimer = null, endDelayTimer = null, resultCountdown = 0;
+    let resultTimer = null, endDelayTimer = null, goBannerTimer = null, resultCountdown = 0;
+    let wasPreStart = false;
     let tiersData = [
       { name: "Beginner", min: 0, code: "BEG", color: "#34d399", bg: "#064e3b" },
       { name: "Triwajik", min: 100, code: "TRW", color: "#22d3ee", bg: "#164e63" },
@@ -546,13 +552,16 @@
     function clearResultTimer() {
       if (resultTimer) { clearInterval(resultTimer); resultTimer = null; }
       if (endDelayTimer) { clearTimeout(endDelayTimer); endDelayTimer = null; }
+      if (goBannerTimer) { clearTimeout(goBannerTimer); goBannerTimer = null; }
     }
     function backToMainMenu() {
       clearResultTimer();
-      gameState = null; selectedIds.clear(); editHandMode = false; customHandOrder = []; lastHandSignature = ""; draggedCardId = null;
+      gameState = null; selectedIds.clear(); editHandMode = false; customHandOrder = []; lastHandSignature = ""; draggedCardId = null; wasPreStart = false;
       btnEditCards.textContent = "Edit Kartu";
       gameOverNote.style.display = "none";
+      countdownBig.style.display = "none";
       matchResultBox.innerHTML = "";
+      activeGameChrome.style.display = "block";
       gameControls.style.display = "flex";
       gamePanel.style.display = "none"; lobbyPanel.style.display = "block";
       if (profile) topActions.style.display = "flex";
@@ -712,12 +721,30 @@
       const isPreStart = !!(gameState.preStartUntil && now < gameState.preStartUntil);
       const isMyTurn = gameState.turnUserId === profile?.userId;
       myTurnPill.style.display = isMyTurn ? "inline-flex" : "none";
+
       if (isPreStart) {
+        wasPreStart = true;
         const remSec = Math.max(1, Math.ceil((gameState.preStartUntil - now) / 1000));
-        turnInfo.textContent = `Jeda awal: ${remSec}s — Giliran pertama: ${gameState.turnName}`;
+        turnInfo.textContent = `Giliran pertama: ${gameState.turnName}`;
+        preStartBanner.style.display = "inline-block";
+        preStartBanner.textContent = `Waktu susun kartu: ${remSec}s`;
+        if (remSec <= 3) {
+          countdownBig.style.display = "block";
+          countdownBig.textContent = String(remSec);
+        } else {
+          countdownBig.style.display = "none";
+        }
       } else {
+        preStartBanner.style.display = "none";
+        if (wasPreStart) {
+          wasPreStart = false;
+          countdownBig.style.display = "block";
+          countdownBig.textContent = "GO";
+          clearTimeout(goBannerTimer);
+          goBannerTimer = setTimeout(() => { countdownBig.style.display = "none"; }, 1200);
+        }
         const turnSec = gameState.turnDeadline ? Math.max(0, Math.ceil((gameState.turnDeadline - now) / 1000)) : 0;
-        turnInfo.textContent = isMyTurn ? `Giliran KAMU! (${turnSec}s)` : `Giliran: ${gameState.turnName} (${turnSec}s)`;
+        turnInfo.textContent = isMyTurn ? "Giliran KAMU!" : `Giliran: ${gameState.turnName}`;
       }
 
       const others = (gameState.playersInfo || []).filter(p => p.userId !== profile?.userId);
@@ -727,16 +754,21 @@
 
       const pile = (gameState.tablePile || []).slice(-3);
       const top = pile.slice(-1)[0];
-      tableComboLabel.textContent = top ? (top.label || "") : "";
-      tableOwnerLabel.textContent = top ? `Tumpukan (${pile.length}/3) — Terakhir: ${top.by}` : "";
+      const turnSec = gameState.turnDeadline ? Math.max(0, Math.ceil((gameState.turnDeadline - now) / 1000)) : 0;
+      tableOwnerLabel.textContent = top ? `${top.by} • ${isPreStart ? "" : `${turnSec}s`}` : (isPreStart ? "" : `${gameState.turnName} • ${turnSec}s`);
+      tableComboLabel.textContent = top ? `${top.label || ""} (Tumpukan ${pile.length}/3)` : "";
       if (!pile.length) {
         tableCards.innerHTML = "";
       } else {
-        tableCards.innerHTML = `<div class="pile-stack-wrap">` + pile.map((g, idx) =>
-          `<div class="pile-layer" style="z-index:${idx + 1};">` + (g.cards || []).map(c =>
+        const tilts = [-8, 0, 8];
+        const offsets = [-14, 0, 14];
+        tableCards.innerHTML = `<div class="pile-stack-stage">` + pile.map((g, idx) => {
+          const rot = tilts[idx] ?? 0;
+          const dx = offsets[idx] ?? 0;
+          return `<div class="pile-tilt-layer" style="z-index:${idx + 1};transform:translateX(${dx}px) rotate(${rot}deg);">` + (g.cards || []).map(c =>
             `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
-          ).join("") + `</div>`
-        ).join("") + `</div>`;
+          ).join("") + `</div>`;
+        }).join("") + `</div>`;
       }
 
       const hand = getOrderedHand(gameState.myHand || []);
@@ -795,17 +827,22 @@
       gameControls.style.display = "none";
       matchResultBox.innerHTML = "";
       const isWin = !!data.isWinner;
+      const isInvalid = !!data.invalidGame;
+      const titleText = isInvalid ? "GAME TIDAK VALID" : (isWin ? "VICTORY" : "DEFEAT");
+      const titleColor = isInvalid ? "#facc15" : (isWin ? "#22c55e" : "#ef4444");
+      const bannerClass = isInvalid ? "" : (isWin ? "win" : "lose");
       const rows = (data.summary || []).map((s, i) => `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.remaining}</td><td>${s.deltaText}</td></tr>`).join("");
       const rematchBtn = data.allowRematch ? `<button class="btn-green" id="btnVoteRematch" onclick="sendWs('votePlayAgain')">Main Lagi</button>` : "";
 
       endDelayTimer = setTimeout(() => {
         gameOverNote.style.display = "none";
-        playSoundEffect(isWin ? "victory" : "defeat", isWin ? "Victory" : "Defeat");
+        activeGameChrome.style.display = "none";
+        playSoundEffect(isWin ? "victory" : "defeat", isInvalid ? "Game tidak valid" : (isWin ? "Victory" : "Defeat"));
         resultCountdown = Number(data.staySeconds || 30);
         matchResultBox.innerHTML = `
-          <div class="result-banner ${isWin ? "win" : "lose"}">
-            <h2 style="margin:0 0 6px;color:${isWin ? "#22c55e" : "#ef4444"};">${isWin ? "VICTORY" : "DEFEAT"}</h2>
-            <div style="font-size:0.9rem;color:#e2e8f0;margin-bottom:8px;">Pemenang: <b>${data.winnerName}</b> — ${data.reason || ""}</div>
+          <div class="result-banner ${bannerClass}">
+            <h2 style="margin:0 0 6px;color:${titleColor};">${titleText}</h2>
+            <div style="font-size:0.9rem;color:#e2e8f0;margin-bottom:8px;">${isInvalid ? "" : `Pemenang: <b>${data.winnerName}</b> — `}${data.reason || ""}</div>
             <table><thead><tr><th>#</th><th>Player</th><th>Sisa</th><th>Perubahan</th></tr></thead><tbody>${rows}</tbody></table>
             <div id="rematchStatus" style="font-size:0.84rem;color:#fde047;margin:10px 0;">Masih di room selama <b id="resultCd">${resultCountdown}</b> detik</div>
             <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">${rematchBtn}<button class="btn-slate" onclick="sendWs('leaveRoomNow'); backToMainMenu();">Kembali ke Lobby</button></div>
@@ -872,7 +909,7 @@
           if (data?.kind === "lewat") playSoundEffect("lewat", "Lewat");
           else if (data?.kind === "cards") playSoundEffect("cards", "", data);
         } else if (event === "gameState") {
-          closeModal("matchModal"); clearResultTimer(); gameOverNote.style.display = "none"; matchResultBox.innerHTML = ""; gameControls.style.display = "flex";
+          closeModal("matchModal"); clearResultTimer(); gameOverNote.style.display = "none"; countdownBig.style.display = "none"; matchResultBox.innerHTML = ""; activeGameChrome.style.display = "block"; gameControls.style.display = "flex";
           gameState = data;
           lobbyPanel.style.display = "none"; gamePanel.style.display = "block";
           renderGame();
