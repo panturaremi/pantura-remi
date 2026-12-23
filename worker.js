@@ -1,6 +1,6 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-rem4-fh-v9";
+const BUILD_VER = "2026.12.23-rem4-fh-v10";
 const OFFLINE_ROOM_TIMEOUT_MS = 60000;
 
 function firestoreBase(env) {
@@ -679,12 +679,12 @@ export class RemRoomDO {
       for (const c of sorted) counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
       if (counts.size === 2) {
         let tripleRank = null;
-        let hasPair = false;
+        let pairRank = null;
         for (const [rk, cnt] of counts.entries()) {
           if (cnt === 3) tripleRank = rk;
-          if (cnt === 2) hasPair = true;
+          if (cnt === 2) pairRank = rk;
         }
-        if (tripleRank && hasPair) {
+        if (tripleRank && pairRank && RANKS.indexOf(pairRank) < RANKS.indexOf(tripleRank)) {
           const tripleTop = Math.max(...sorted.filter((c) => c.rank === tripleRank).map((c) => c.power));
           return { type: "FULL_HOUSE", len: 5, top: tripleTop, cards: sorted };
         }
@@ -724,7 +724,7 @@ export class RemRoomDO {
 
   startRoomGame(room, opts = {}) {
     const isRematch = !!opts.isRematch;
-    room.started = true; room.finished = false; room.tablePile = []; room.lastPlay = null; room.passCount = 0;
+    room.started = true; room.finished = false; room.tablePile = []; room.lastPlay = null; room.lastLeaderKey = null; room.passCount = 0;
     room.playAgainVotes = []; room.requireThreeDiamond = !isRematch;
     room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {};
     room.hands = this.dealWithRareRem4(room.players);
@@ -787,18 +787,23 @@ export class RemRoomDO {
     room.requireThreeDiamond = false;
     room.tablePile.push({ by: player.name, cards: combo.cards });
 
+    if (room.remActive && room.remHolderKey === player.key) {
+      room.remActive = false;
+      room.remHolderKey = null;
+    }
+
     if (room.remActive && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) {
       return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`, true, room.remHolderKey);
     }
     if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!", false, null);
 
     if (combo.type === "SINGLE" && combo.rank === "2") {
-      room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.passCount = 0;
+      room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0;
       room.turnIdx = room.players.findIndex((p) => p.key === player.key);
       room.turnDeadline = Date.now() + 25000;
-      for (const p of room.players) this.emitToUser(p.key, "sfxEvent", { type: "REM", by: player.name });
+      for (const p of room.players) this.emitToUser(p.key, "sfxEvent", { type: "REM", by: player.name, message: `REM AKTIF! ${player.name} memegang kendali.` });
     } else {
-      room.lastPlay = combo; room.passCount = 0;
+      room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0;
       room.turnIdx = (room.turnIdx + 1) % room.players.length;
       const nextP = room.players[room.turnIdx];
       room.turnDeadline = Date.now() + (room.remActive && room.remHolderKey === nextP?.key ? 25000 : 15000);
@@ -810,9 +815,19 @@ export class RemRoomDO {
   async applyPass(room, player) {
     room.passCount = (room.passCount || 0) + 1;
     for (const p of room.players) this.emitToUser(p.key, "sfxEvent", { type: "PASS", by: player.name });
-    room.turnIdx = (room.turnIdx + 1) % room.players.length;
     if (room.passCount >= room.players.length - 1) {
-      room.lastPlay = null; room.passCount = 0; room.remActive = false; room.remHolderKey = null;
+      const leaderIdx = room.lastLeaderKey ? room.players.findIndex((p) => p.key === room.lastLeaderKey) : -1;
+      room.turnIdx = leaderIdx >= 0 ? leaderIdx : (room.turnIdx + 1) % room.players.length;
+      const freePlayer = room.players[room.turnIdx];
+      room.lastPlay = null; room.lastLeaderKey = null; room.passCount = 0;
+      if (room.remHolderKey !== freePlayer?.key) {
+        room.remActive = false;
+        room.remHolderKey = null;
+      }
+      const msg = `Semua skip! ${freePlayer?.name || "Pemain"} bebas buang kartu.`;
+      for (const p of room.players) this.emitToUser(p.key, "sfxEvent", { type: "FREE_TURN", by: freePlayer?.name || "", message: msg });
+    } else {
+      room.turnIdx = (room.turnIdx + 1) % room.players.length;
     }
     const nextP = room.players[room.turnIdx];
     room.turnDeadline = Date.now() + (room.remActive && room.remHolderKey === nextP?.key ? 25000 : 15000);
@@ -821,8 +836,8 @@ export class RemRoomDO {
   }
 
   async finishMatch(room, winnerKey, reason, isBom = false, bombedHolderKey = null, isRem4 = false) {
-    room.started = false; room.finished = true; room.disconnectDeadlines = {}; room.playAgainVotes = [];
-    room.lastWinnerKey = winnerKey;
+    room.started = false; room.finished = true; room.remActive = false; room.remHolderKey = null;
+    room.disconnectDeadlines = {}; room.playAgainVotes = []; room.lastWinnerKey = winnerKey;
 
     const ranked = [...room.players].sort((a, b) => {
       if (a.key === winnerKey) return -1;
@@ -930,7 +945,7 @@ export class RemRoomDO {
         const found = (await this.fsGetPlayers()).find((p) => p.userId === q || p.username.toLowerCase().includes(q)) || null;
         this.sendSocket(ws, { event: "searchPlayerResult", data: found });
       } else if (event === "getMyStats") {
-        const found = (await this.fsGetPlayers()).find((p) => p.userId === sess.userId) || null;
+        const found = (await this.fsGetPlayers(true)).find((p) => p.userId === sess.userId) || null;
         this.sendSocket(ws, { event: "myStatsData", data: found });
       } else if (event === "createCustomRoom") {
         this.evictPlayerFromRooms(meta.key, false);
