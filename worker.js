@@ -1,4 +1,4 @@
-const BUILD_VER = "pantura-remi-2026.12.23-r6";
+const BUILD_VER = "pantura-remi-2026.12.23-r7";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -282,7 +282,7 @@ export class RemRoomDO {
   async abortMatchPenalty(room, culpritKey, reasonLabel) {
     room.started = false; room.finished = true; room.disconnectDeadlines = {}; room.playAgainVotes = [];
     const culprit = room.players.find((p) => p.key === culpritKey);
-    room.players = room.players.filter((p) => p.key !== culpritKey);
+    const remainingPlayers = room.players.filter((p) => p.key !== culpritKey);
     const all = await this.fsGetPlayers(true);
     const culpritDoc = all.find((x) => this.norm(x.username) === culpritKey);
     if (culpritDoc) {
@@ -290,11 +290,12 @@ export class RemRoomDO {
       await this.fsPatchPlayer(culpritDoc.docId || culpritDoc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
       this.emitToUser(culpritKey, "profileStatsSync", { rankPoints: culpritDoc.rankPoints, tierInfo: getRankTierInfo(culpritDoc.rankPoints), creditScore: nextCredit });
     }
-    const summary = room.players.map((p) => ({ userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length, deltaText: "Tidak Sah (0)", deltaRank: 0, isWin: false }));
-    for (const p of room.players) {
+    const summary = room.players.map((p) => ({ userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length, deltaText: p.key === culpritKey ? "Menyerah (-5 Kredit)" : "Game Tidak Valid", isWin: false }));
+    for (const p of remainingPlayers) {
       const s = this.sessions.get(p.key); if (s) s.roomCode = null;
-      this.emitToUser(p.key, "gameEnded", { mode: room.mode, allowRematch: false, winnerName: "TIDAK ADA", reason: `Pertandingan dibatalkan: ${culprit?.name || culpritKey} ${reasonLabel} (-5 kredit).`, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length });
+      this.emitToUser(p.key, "gameEndedDelayed", { mode: room.mode, allowRematch: false, invalidGame: true, winnerName: "GAME TIDAK VALID", reason: `${culprit?.name || culpritKey} ${reasonLabel} (-5 poin kredit skor).`, summary, votesCount: 0, votedNames: [], totalPlayers: remainingPlayers.length, staySeconds: 30, isWinner: false });
     }
+    const sc = this.sessions.get(culpritKey); if (sc) sc.roomCode = null;
     this.rooms.delete(room.code);
   }
 
@@ -518,7 +519,6 @@ export class RemRoomDO {
     this.broadcastRoomState(room);
   }
 
-  // Maksimal 3 tumpukan; tumpukan ke-3 ke atas menghapus yang paling bawah
   pushTablePile(room, entry) {
     const next = [...(room.tablePile || []), entry];
     room.tablePile = next.length > 3 ? next.slice(next.length - 3) : next;
@@ -583,8 +583,13 @@ export class RemRoomDO {
     if (room.remActive && room.remHolderKey === player.key) { room.remActive = false; room.remHolderKey = null; }
     if (room.remActive && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`);
     if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!");
-    if (isRemCard) { room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = room.players.findIndex((p) => p.key === player.key); room.turnDeadline = Date.now() + 25000; }
-    else { room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = (room.turnIdx + 1) % room.players.length; room.turnDeadline = Date.now() + 15000; }
+    if (isRemCard) {
+      room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0;
+      room.turnIdx = (room.turnIdx + 1) % room.players.length;
+      room.turnDeadline = Date.now() + 25000;
+    } else {
+      room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = (room.turnIdx + 1) % room.players.length; room.turnDeadline = Date.now() + 15000;
+    }
     await this.persist(); await this.broadcastRoomState(room);
   }
 
@@ -602,14 +607,18 @@ export class RemRoomDO {
         const notice = `kartu ${freePlayer.name} tidak ada yang balas, silahkan ${freePlayer.name} buang kartu apapun`;
         for (const p of room.players) this.emitToUser(p.key, "freeDiscardNotice", notice);
       }
-    } else room.turnIdx = (room.turnIdx + 1) % room.players.length;
-    room.turnDeadline = Date.now() + 15000;
+      room.turnDeadline = Date.now() + 25000;
+    } else {
+      room.turnIdx = (room.turnIdx + 1) % room.players.length;
+      room.turnDeadline = Date.now() + (room.remActive ? 25000 : 15000);
+    }
     await this.persist(); await this.broadcastRoomState(room);
   }
 
   async handleSurrender(room, playerKey) {
     const all = await this.fsGetPlayers(true);
     const doc = all.find((x) => this.norm(x.username) === playerKey);
+    const surrendererName = doc?.username || playerKey;
     let nextCredit = null;
     if (doc) {
       nextCredit = Math.max(0, (doc.creditScore ?? 100) - 5);
@@ -625,8 +634,8 @@ export class RemRoomDO {
       userId: p.userId,
       name: p.name,
       remaining: (room.hands?.[p.key] || []).length,
-      deltaText: p.key === playerKey ? "Menyerah (-5 Kredit)" : "Menang WO",
-      isWin: p.key !== playerKey,
+      deltaText: p.key === playerKey ? "Menyerah (-5 Kredit)" : "Game Tidak Valid",
+      isWin: false,
     }));
     this.emitToUser(playerKey, "gameEndedDelayed", {
       mode: room.mode,
@@ -639,7 +648,16 @@ export class RemRoomDO {
     });
     for (const p of remainingPlayers) {
       const s = this.sessions.get(p.key); if (s) s.roomCode = null;
-      this.emitToUser(p.key, "gameEnded", { mode: room.mode, allowRematch: false, winnerName: p.name, reason: `${playerKey} menyerah.`, summary, votesCount: 0, votedNames: [], totalPlayers: remainingPlayers.length });
+      this.emitToUser(p.key, "gameEndedDelayed", {
+        mode: room.mode,
+        allowRematch: false,
+        invalidGame: true,
+        winnerName: "GAME TIDAK VALID",
+        reason: `${surrendererName} menyerah (-5 poin kredit skor).`,
+        summary,
+        isWinner: false,
+        staySeconds: 30,
+      });
     }
     const s = this.sessions.get(playerKey); if (s) s.roomCode = null;
     this.rooms.delete(room.code);
