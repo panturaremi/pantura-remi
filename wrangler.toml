@@ -19,3 +19,8 @@ new_classes = ["RemRoomDO"]
 FIREBASE_PROJECT_ID = "pantura-remi"
 OTP_FROM_EMAIL = "otp@panturaremi.my.id"
 SECURITY_FROM_EMAIL = "security@panturaremi.my.id"
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+persist = true
