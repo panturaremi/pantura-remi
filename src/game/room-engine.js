@@ -1,6 +1,6 @@
 import { RANKS, SERIES_RANKS, SUITS, RANK_TIERS, getRankTierInfo } from "./rules.js";
 
-const BUILD_VER = "pantura-remi-2026.12.23-r12";
+const BUILD_VER = "pantura-remi-2026.12.23-r14";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -65,20 +65,33 @@ export class RemRoomDO {
 
   async ensureLoaded() {
     if (this.loaded) return;
-    for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("rooms")) || []) this.rooms.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("otpStore")) || []) this.otpStore.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("remoteLogoutTokens")) || []) this.remoteLogoutTokens.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("securityAlertCooldowns")) || []) this.securityAlertCooldowns.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("friendRequests")) || []) this.friendRequests.set(k, new Map(Object.entries(v || {})));
-    for (const [k, v] of (await this.state.storage.get("friendships")) || []) this.friendships.set(k, Array.isArray(v) ? v : []);
-    for (const [k, v] of (await this.state.storage.get("locations")) || []) this.locations.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("bans")) || []) this.bans.set(k, v);
-    for (const [k, v] of (await this.state.storage.get("regRate")) || []) this.regRate.set(k, v);
-    let creds = await this.state.storage.get("adminCreds");
+    const loadMap = async (key, target, transform = (v) => v) => {
+      try {
+        const raw = await this.state.storage.get(key);
+        if (!Array.isArray(raw)) return;
+        for (const entry of raw) {
+          if (!Array.isArray(entry) || entry.length < 2) continue;
+          target.set(entry[0], transform(entry[1]));
+        }
+      } catch {}
+    };
+
+    await loadMap("sessions", this.sessions);
+    await loadMap("rooms", this.rooms);
+    await loadMap("otpStore", this.otpStore);
+    await loadMap("remoteLogoutTokens", this.remoteLogoutTokens);
+    await loadMap("securityAlertCooldowns", this.securityAlertCooldowns);
+    await loadMap("friendRequests", this.friendRequests, (v) => new Map(Object.entries(v || {})));
+    await loadMap("friendships", this.friendships, (v) => (Array.isArray(v) ? v : []));
+    await loadMap("locations", this.locations);
+    await loadMap("bans", this.bans);
+    await loadMap("regRate", this.regRate);
+
+    let creds = null;
+    try { creds = await this.state.storage.get("adminCreds"); } catch {}
     if (!creds) {
       creds = { username: "admin", passHash: await this.sha256("admin:admin") };
-      await this.state.storage.put("adminCreds", creds);
+      try { await this.state.storage.put("adminCreds", creds); } catch {}
     }
     this.adminCreds = creds;
     this.loaded = true;
@@ -560,19 +573,35 @@ export class RemRoomDO {
 
   async fetch(request) {
     this.env = { ...(this.env || {}) };
-    const reqKey = request.headers.get("X-Resend-Key") || "";
+    const url = new URL(request.url);
+    const cors = this.corsHeaders();
+
+    const reqKey = request.headers.get("X-Resend-Key") || url.searchParams.get("rk") || "";
     const reqFrom = request.headers.get("X-Otp-From") || "";
-    const reqSecFrom = request.headers.get("X-Security-From") || "";
-    const reqSecSecret = request.headers.get("X-Security-Secret") || "";
+    const reqSecFrom = request.headers.get("X-Security-From") || url.searchParams.get("sf") || "";
+    const reqSecSecret = request.headers.get("X-Security-Secret") || url.searchParams.get("ss") || "";
     if (reqKey) this.env.RESEND_API_KEY = reqKey;
     if (reqFrom) this.env.OTP_FROM_EMAIL = reqFrom;
     if (reqSecFrom) this.env.SECURITY_FROM_EMAIL = reqSecFrom;
     if (reqSecSecret) this.env.SECURITY_SIGN_SECRET = reqSecSecret;
 
-    await this.ensureLoaded(); await this.tickRooms();
-    const url = new URL(request.url); const cors = this.corsHeaders();
-    const clientIp = request.headers.get("X-Client-IP") || "0.0.0.0";
-    const geo = { country: request.headers.get("X-Geo-Country") === "ID" ? "Indonesia" : (request.headers.get("X-Geo-Country") || "Indonesia"), province: request.headers.get("X-Geo-Region") || "", regency: request.headers.get("X-Geo-City") || "", district: "", source: "network" };
+    const clientIp = request.headers.get("X-Client-IP") || url.searchParams.get("ip") || "0.0.0.0";
+    const countryCode = request.headers.get("X-Geo-Country") || url.searchParams.get("country") || "ID";
+    const region = request.headers.get("X-Geo-Region") || url.searchParams.get("region") || "";
+    const city = request.headers.get("X-Geo-City") || url.searchParams.get("city") || "";
+    const geo = { country: countryCode === "ID" ? "Indonesia" : countryCode, province: region, regency: city, district: "", source: "network" };
+
+    if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      server.accept();
+      this.handleSocket(server, url.searchParams, clientIp, url.origin, geo, reqKey, reqSecFrom, reqSecSecret, true);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    try { await this.ensureLoaded(); } catch {}
+    try { await this.tickRooms(); } catch {}
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/api/otp-status") return Response.json({ ok: true, version: BUILD_VER, hasResendKey: Boolean(reqKey || this.env?.RESEND_API_KEY), from: reqFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM }, { headers: cors });
@@ -726,271 +755,274 @@ export class RemRoomDO {
       return Response.json({ ok: true }, { headers: cors });
     }
 
-    if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
-      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
-      const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
-      this.handleSocket(server, url.searchParams, clientIp, url.origin, geo, reqKey, reqSecFrom, reqSecSecret);
-      return new Response(null, { status: 101, webSocket: client });
-    }
     return Response.json({ ok: false }, { status: 404, headers: cors });
   }
 
-  handleSocket(ws, params, clientIp, origin, geo, reqKey, reqSecFrom, reqSecSecret) {
-    ws.accept();
+  handleSocket(ws, params, clientIp, origin, geo, reqKey, reqSecFrom, reqSecSecret, alreadyAccepted = false) {
+    if (!alreadyAccepted) ws.accept();
     const sid = String(params.get("sid") || "").trim();
     const meta = { key: null, userId: null, username: null, sid, isReplaced: false };
     this.wsMeta.set(ws, meta);
-    this.sendSocket(ws, { event: "serverVersion", data: { version: BUILD_VER, tiers: RANK_TIERS } });
-    this.sendSocket(ws, { event: "presenceUpdate", data: { online: this.countActiveOnline() } });
-    this.broadcastQueue();
+
+    (async () => {
+      try { await this.ensureLoaded(); } catch {}
+      try { await this.tickRooms(); } catch {}
+      this.sendSocket(ws, { event: "serverVersion", data: { version: BUILD_VER, tiers: RANK_TIERS } });
+      this.sendSocket(ws, { event: "presenceUpdate", data: { online: this.countActiveOnline() } });
+      this.broadcastQueue();
+    })();
 
     ws.addEventListener("message", async (ev) => {
-      await this.tickRooms();
-      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-      const { event, data } = msg || {};
-      if (event === "ping") return this.sendSocket(ws, { event: "pong" });
+      try {
+        try { await this.ensureLoaded(); } catch {}
+        try { await this.tickRooms(); } catch {}
+        let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+        const { event, data } = msg || {};
+        if (event === "ping") return this.sendSocket(ws, { event: "pong" });
 
-      if (event === "registerAccount" || event === "loginAccount") {
-        const p = String(data?.password || "").trim();
-        const players = await this.fsGetPlayers(true);
-        let acc = null, key = "";
-        if (event === "registerAccount") {
-          const u = String(data?.username || "").trim(), email = this.norm(data?.email), otpCode = String(data?.otp || "").trim();
-          key = this.norm(u);
-          if (u.length < 3 || p.length < 4 || !email.includes("@")) return this.sendSocket(ws, { event: "authError", data: "Data registrasi tidak lengkap." });
-          const rec = this.otpStore.get(`REGISTER:${email}`);
-          const otpHash = await this.sha256(`otp:REGISTER:${email}:${otpCode}`);
-          if (!rec || rec.used || Date.now() > rec.expiresAt || rec.otpHash !== otpHash || rec.key !== key) return this.sendSocket(ws, { event: "authError", data: "OTP tidak valid." });
-          rec.used = true; this.otpStore.delete(`REGISTER:${email}`);
-          acc = { userId: String(Math.floor(100000 + Math.random() * 900000)), username: u, email, passHash: await this.sha256(`${key}:${p}`), rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
-          await this.fsCreatePlayer(acc);
-          this.locations.set(acc.userId, geo);
-        } else {
-          const email = this.norm(data?.email);
-          const cand = players.find((x) => this.norm(x.email) === email);
-          if (!cand || cand.passHash !== (await this.sha256(`${this.norm(cand.username)}:${p}`))) return this.sendSocket(ws, { event: "authError", data: "Email atau password salah." });
-          acc = cand; key = this.norm(acc.username);
-          if (!this.locations.has(acc.userId)) this.locations.set(acc.userId, geo);
-        }
-        const ban = this.getActiveBan(acc.userId, acc.username);
-        if (ban) return this.sendSocket(ws, { event: "accountBanned", data: ban });
-
-        const activeRoom = this.findRoomByPlayerKey(key);
-        const dcDeadline = activeRoom?.disconnectDeadlines?.[key] || 0;
-        const canRejoinRoom = !!(activeRoom && (activeRoom.started || (dcDeadline && Date.now() < dcDeadline)));
-
-        if (event === "loginAccount" && !canRejoinRoom) {
-          const existing = this.sessions.get(key);
-          if (existing && !existing.isOffline && existing.sessionId !== sid && this.isUserOnline(key)) {
-            const cdKey = `${key}:${clientIp}`;
-            if (Date.now() - (this.securityAlertCooldowns.get(cdKey) || 0) >= SECURITY_ALERT_COOLDOWN_MS) {
-              this.securityAlertCooldowns.set(cdKey, Date.now());
-              const seed = reqSecSecret || this.env?.SECURITY_SIGN_SECRET || reqKey || this.env?.RESEND_API_KEY || "pantura-remi-sec";
-              const logoutUrl = await this.createRemoteLogoutLink(origin || "https://panturaremi.my.id", acc, seed);
-              await this.sendAttemptAlertEmail(acc, clientIp, logoutUrl, reqKey, reqSecFrom);
-            }
-            return this.sendSocket(ws, { event: "authError", data: "Akun sedang login di perangkat lain. Peringatan keamanan sudah dikirim ke email pemilik." });
+        if (event === "registerAccount" || event === "loginAccount") {
+          const p = String(data?.password || "").trim();
+          const players = await this.fsGetPlayers(true);
+          let acc = null, key = "";
+          if (event === "registerAccount") {
+            const u = String(data?.username || "").trim(), email = this.norm(data?.email), otpCode = String(data?.otp || "").trim();
+            key = this.norm(u);
+            if (u.length < 3 || p.length < 4 || !email.includes("@")) return this.sendSocket(ws, { event: "authError", data: "Data registrasi tidak lengkap." });
+            const rec = this.otpStore.get(`REGISTER:${email}`);
+            const otpHash = await this.sha256(`otp:REGISTER:${email}:${otpCode}`);
+            if (!rec || rec.used || Date.now() > rec.expiresAt || rec.otpHash !== otpHash || rec.key !== key) return this.sendSocket(ws, { event: "authError", data: "OTP tidak valid." });
+            rec.used = true; this.otpStore.delete(`REGISTER:${email}`);
+            acc = { userId: String(Math.floor(100000 + Math.random() * 900000)), username: u, email, passHash: await this.sha256(`${key}:${p}`), rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
+            await this.fsCreatePlayer(acc);
+            this.locations.set(acc.userId, geo);
+          } else {
+            const email = this.norm(data?.email);
+            const cand = players.find((x) => this.norm(x.email) === email);
+            if (!cand || cand.passHash !== (await this.sha256(`${this.norm(cand.username)}:${p}`))) return this.sendSocket(ws, { event: "authError", data: "Email atau password salah." });
+            acc = cand; key = this.norm(acc.username);
+            if (!this.locations.has(acc.userId)) this.locations.set(acc.userId, geo);
           }
+          const ban = this.getActiveBan(acc.userId, acc.username);
+          if (ban) return this.sendSocket(ws, { event: "accountBanned", data: ban });
+
+          const activeRoom = this.findRoomByPlayerKey(key);
+          const dcDeadline = activeRoom?.disconnectDeadlines?.[key] || 0;
+          const canRejoinRoom = !!(activeRoom && (activeRoom.started || (dcDeadline && Date.now() < dcDeadline)));
+
+          if (event === "loginAccount" && !canRejoinRoom) {
+            const existing = this.sessions.get(key);
+            if (existing && !existing.isOffline && existing.sessionId !== sid && this.isUserOnline(key)) {
+              const cdKey = `${key}:${clientIp}`;
+              if (Date.now() - (this.securityAlertCooldowns.get(cdKey) || 0) >= SECURITY_ALERT_COOLDOWN_MS) {
+                this.securityAlertCooldowns.set(cdKey, Date.now());
+                const seed = reqSecSecret || this.env?.SECURITY_SIGN_SECRET || reqKey || this.env?.RESEND_API_KEY || "pantura-remi-sec";
+                const logoutUrl = await this.createRemoteLogoutLink(origin || "https://panturaremi.my.id", acc, seed);
+                await this.sendAttemptAlertEmail(acc, clientIp, logoutUrl, reqKey, reqSecFrom);
+              }
+              return this.sendSocket(ws, { event: "authError", data: "Akun sedang login di perangkat lain. Peringatan keamanan sudah dikirim ke email pemilik." });
+            }
+          }
+
+          this.kickOtherSessions(key, sid, "SYNC_RELOAD");
+          meta.key = key; meta.userId = acc.userId; meta.username = acc.username;
+          this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: canRejoinRoom ? activeRoom.code : null, isOffline: false, lastSeen: Date.now() });
+          let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); } map.set(sid, ws);
+          if (canRejoinRoom && activeRoom.disconnectDeadlines) delete activeRoom.disconnectDeadlines[key];
+          await this.persist();
+          const loc = this.locations.get(acc.userId) || geo;
+          this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, email: acc.email, rankPoints: acc.rankPoints, tierInfo: getRankTierInfo(acc.rankPoints), creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses, location: loc } } });
+          this.emitFriendsPayload(acc.userId, key);
+          this.broadcastPresence();
+          if (canRejoinRoom) await this.broadcastRoomState(activeRoom);
+          return;
         }
 
-        this.kickOtherSessions(key, sid, "SYNC_RELOAD");
-        meta.key = key; meta.userId = acc.userId; meta.username = acc.username;
-        this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: canRejoinRoom ? activeRoom.code : null, isOffline: false, lastSeen: Date.now() });
-        let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); } map.set(sid, ws);
-        if (canRejoinRoom && activeRoom.disconnectDeadlines) delete activeRoom.disconnectDeadlines[key];
-        await this.persist();
-        const loc = this.locations.get(acc.userId) || geo;
-        this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, email: acc.email, rankPoints: acc.rankPoints, tierInfo: getRankTierInfo(acc.rankPoints), creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses, location: loc } } });
-        this.emitFriendsPayload(acc.userId, key);
-        this.broadcastPresence();
-        if (canRejoinRoom) await this.broadcastRoomState(activeRoom);
-        return;
-      }
+        if (!meta.key || meta.isReplaced) return;
+        const sess = this.sessions.get(meta.key);
+        if (!sess || sess.sessionId !== sid) return;
 
-      if (!meta.key || meta.isReplaced) return;
-      const sess = this.sessions.get(meta.key);
-      if (!sess || sess.sessionId !== sid) return;
-
-      if (event === "updateUsername") {
-        const nu = String(data?.newUsername || "").trim(), nk = this.norm(nu);
-        if (nu.length < 3) return this.sendSocket(ws, { event: "gameError", data: "Nickname min 3 karakter." });
-        const players = await this.fsGetPlayers(true);
-        const doc = players.find((x) => x.userId === sess.userId);
-        if (!doc) return;
-        if (players.some((x) => x.userId !== sess.userId && this.norm(x.username) === nk)) return this.sendSocket(ws, { event: "gameError", data: "Nickname sudah dipakai." });
-        await this.fsPatchPlayer(doc.docId || doc.userId, { username: { stringValue: nu } }, ["username"]);
-        const oldKey = meta.key;
-        this.sessions.delete(oldKey); meta.key = nk; meta.username = nu;
-        sess.username = nu; this.sessions.set(nk, sess);
-        const oldSock = this.sockets.get(oldKey); if (oldSock) { this.sockets.delete(oldKey); this.sockets.set(nk, oldSock); }
-        await this.persist();
-        this.sendSocket(ws, { event: "accountUpdated", data: { profile: { name: nu }, message: "Nickname berhasil diubah." } });
-      } else if (event === "changePassword") {
-        const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
-        const oldHash = await this.sha256(`${this.norm(doc?.username)}:${String(data?.oldPassword || "")}`);
-        if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Password lama tidak cocok." });
-        if (String(data?.newPassword || "").length < 4) return this.sendSocket(ws, { event: "gameError", data: "Password baru minimal 4 karakter." });
-        const newHash = await this.sha256(`${this.norm(doc.username)}:${String(data?.newPassword || "")}`);
-        await this.fsPatchPlayer(doc.docId || doc.userId, { passHash: { stringValue: newHash } }, ["passHash"]);
-        await this.forceLogoutAllDevices(meta.key, "PASSWORD_CHANGED");
-      } else if (event === "changeEmail") {
-        const newEmail = this.norm(data?.newEmail), oldPass = String(data?.oldPassword || "");
-        if (!newEmail.includes("@")) return this.sendSocket(ws, { event: "gameError", data: "Email baru tidak valid." });
-        const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
-        const oldHash = await this.sha256(`${this.norm(doc?.username)}:${oldPass}`);
-        if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Verifikasi email lama / password gagal." });
-        if (players.some((x) => x.userId !== sess.userId && this.norm(x.email) === newEmail)) return this.sendSocket(ws, { event: "gameError", data: "Email baru sudah digunakan akun lain." });
-        await this.fsPatchPlayer(doc.docId || doc.userId, { email: { stringValue: newEmail } }, ["email"]);
-        await this.persist();
-        this.sendSocket(ws, { event: "accountUpdated", data: { profile: { email: newEmail }, message: "Email berhasil diganti." } });
-      } else if (event === "deleteAccount") {
-        const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
-        const passHash = await this.sha256(`${this.norm(doc?.username)}:${String(data?.password || "")}`);
-        if (!doc || doc.passHash !== passHash) return this.sendSocket(ws, { event: "gameError", data: "Password salah. Penghapusan akun dibatalkan." });
-        await this.fsDeletePlayerDocs({ userId: sess.userId, docId: doc?.docId, username: doc?.username });
-        this.removeFromAllQueues(meta.key); this.evictPlayerFromRooms(meta.key, false);
-        this.sessions.delete(meta.key); this.sockets.delete(meta.key);
-        await this.persist(); this.sendSocket(ws, { event: "accountDeleted", data: {} });
-      } else if (event === "updateLocationGps") {
-        const loc = { country: String(data?.country || "Indonesia").trim(), province: String(data?.province || "").trim(), regency: String(data?.regency || "").trim(), district: String(data?.district || "").trim(), source: "gps" };
-        this.locations.set(sess.userId, loc);
-        await this.persist();
-        this.sendSocket(ws, { event: "locationUpdated", data: loc });
-      } else if (event === "searchPlayers") {
-        const q = this.norm(data?.query);
-        const players = await this.fsGetPlayers(true);
-        const list = players.filter((p) => p.userId !== sess.userId && (!q || p.userId.toLowerCase().includes(q) || this.norm(p.username).includes(q))).slice(0, 20).map((p) => ({ userId: p.userId, username: p.username, online: this.isUserOnline(this.norm(p.username)), rankPoints: p.rankPoints, tierInfo: getRankTierInfo(p.rankPoints), creditScore: p.creditScore }));
-        this.sendSocket(ws, { event: "searchPlayersResult", data: list });
-      } else if (event === "sendFriendRequest") {
-        const targetId = String(data?.targetUserId || "");
-        if (!targetId || targetId === sess.userId) return;
-        const players = await this.fsGetPlayers(true);
-        const target = players.find((p) => p.userId === targetId);
-        if (!target) return this.sendSocket(ws, { event: "gameError", data: "Player tidak ditemukan." });
-        const map = this.friendRequests.get(targetId) || new Map();
-        map.set(sess.userId, { fromUserId: sess.userId, fromName: sess.username, at: Date.now() });
-        this.friendRequests.set(targetId, map);
-        await this.persist();
-        this.emitFriendsPayload(targetId, this.norm(target.username));
-        this.sendSocket(ws, { event: "friendToast", data: `Request friend dikirim ke ${target.username}.` });
-      } else if (event === "respondFriendRequest") {
-        const fromId = String(data?.fromUserId || ""), accept = !!data?.accept;
-        const map = this.friendRequests.get(sess.userId);
-        if (map) { map.delete(fromId); this.friendRequests.set(sess.userId, map); }
-        if (accept && fromId) {
-          const a = new Set(this.friendships.get(sess.userId) || []); a.add(fromId); this.friendships.set(sess.userId, Array.from(a));
-          const b = new Set(this.friendships.get(fromId) || []); b.add(sess.userId); this.friendships.set(fromId, Array.from(b));
+        if (event === "updateUsername") {
+          const nu = String(data?.newUsername || "").trim(), nk = this.norm(nu);
+          if (nu.length < 3) return this.sendSocket(ws, { event: "gameError", data: "Nickname min 3 karakter." });
+          const players = await this.fsGetPlayers(true);
+          const doc = players.find((x) => x.userId === sess.userId);
+          if (!doc) return;
+          if (players.some((x) => x.userId !== sess.userId && this.norm(x.username) === nk)) return this.sendSocket(ws, { event: "gameError", data: "Nickname sudah dipakai." });
+          await this.fsPatchPlayer(doc.docId || doc.userId, { username: { stringValue: nu } }, ["username"]);
+          const oldKey = meta.key;
+          this.sessions.delete(oldKey); meta.key = nk; meta.username = nu;
+          sess.username = nu; this.sessions.set(nk, sess);
+          const oldSock = this.sockets.get(oldKey); if (oldSock) { this.sockets.delete(oldKey); this.sockets.set(nk, oldSock); }
+          await this.persist();
+          this.sendSocket(ws, { event: "accountUpdated", data: { profile: { name: nu }, message: "Nickname berhasil diubah." } });
+        } else if (event === "changePassword") {
+          const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
+          const oldHash = await this.sha256(`${this.norm(doc?.username)}:${String(data?.oldPassword || "")}`);
+          if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Password lama tidak cocok." });
+          if (String(data?.newPassword || "").length < 4) return this.sendSocket(ws, { event: "gameError", data: "Password baru minimal 4 karakter." });
+          const newHash = await this.sha256(`${this.norm(doc.username)}:${String(data?.newPassword || "")}`);
+          await this.fsPatchPlayer(doc.docId || doc.userId, { passHash: { stringValue: newHash } }, ["passHash"]);
+          await this.forceLogoutAllDevices(meta.key, "PASSWORD_CHANGED");
+        } else if (event === "changeEmail") {
+          const newEmail = this.norm(data?.newEmail), oldPass = String(data?.oldPassword || "");
+          if (!newEmail.includes("@")) return this.sendSocket(ws, { event: "gameError", data: "Email baru tidak valid." });
+          const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
+          const oldHash = await this.sha256(`${this.norm(doc?.username)}:${oldPass}`);
+          if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Verifikasi email lama / password gagal." });
+          if (players.some((x) => x.userId !== sess.userId && this.norm(x.email) === newEmail)) return this.sendSocket(ws, { event: "gameError", data: "Email baru sudah digunakan akun lain." });
+          await this.fsPatchPlayer(doc.docId || doc.userId, { email: { stringValue: newEmail } }, ["email"]);
+          await this.persist();
+          this.sendSocket(ws, { event: "accountUpdated", data: { profile: { email: newEmail }, message: "Email berhasil diganti." } });
+        } else if (event === "deleteAccount") {
+          const players = await this.fsGetPlayers(true), doc = players.find((x) => x.userId === sess.userId);
+          const passHash = await this.sha256(`${this.norm(doc?.username)}:${String(data?.password || "")}`);
+          if (!doc || doc.passHash !== passHash) return this.sendSocket(ws, { event: "gameError", data: "Password salah. Penghapusan akun dibatalkan." });
+          await this.fsDeletePlayerDocs({ userId: sess.userId, docId: doc?.docId, username: doc?.username });
+          this.removeFromAllQueues(meta.key); this.evictPlayerFromRooms(meta.key, false);
+          this.sessions.delete(meta.key); this.sockets.delete(meta.key);
+          await this.persist(); this.sendSocket(ws, { event: "accountDeleted", data: {} });
+        } else if (event === "updateLocationGps") {
+          const loc = { country: String(data?.country || "Indonesia").trim(), province: String(data?.province || "").trim(), regency: String(data?.regency || "").trim(), district: String(data?.district || "").trim(), source: "gps" };
+          this.locations.set(sess.userId, loc);
+          await this.persist();
+          this.sendSocket(ws, { event: "locationUpdated", data: loc });
+        } else if (event === "searchPlayers") {
+          const q = this.norm(data?.query);
+          const players = await this.fsGetPlayers(true);
+          const list = players.filter((p) => p.userId !== sess.userId && (!q || p.userId.toLowerCase().includes(q) || this.norm(p.username).includes(q))).slice(0, 20).map((p) => ({ userId: p.userId, username: p.username, online: this.isUserOnline(this.norm(p.username)), rankPoints: p.rankPoints, tierInfo: getRankTierInfo(p.rankPoints), creditScore: p.creditScore }));
+          this.sendSocket(ws, { event: "searchPlayersResult", data: list });
+        } else if (event === "sendFriendRequest") {
+          const targetId = String(data?.targetUserId || "");
+          if (!targetId || targetId === sess.userId) return;
+          const players = await this.fsGetPlayers(true);
+          const target = players.find((p) => p.userId === targetId);
+          if (!target) return this.sendSocket(ws, { event: "gameError", data: "Player tidak ditemukan." });
+          const map = this.friendRequests.get(targetId) || new Map();
+          map.set(sess.userId, { fromUserId: sess.userId, fromName: sess.username, at: Date.now() });
+          this.friendRequests.set(targetId, map);
+          await this.persist();
+          this.emitFriendsPayload(targetId, this.norm(target.username));
+          this.sendSocket(ws, { event: "friendToast", data: `Request friend dikirim ke ${target.username}.` });
+        } else if (event === "respondFriendRequest") {
+          const fromId = String(data?.fromUserId || ""), accept = !!data?.accept;
+          const map = this.friendRequests.get(sess.userId);
+          if (map) { map.delete(fromId); this.friendRequests.set(sess.userId, map); }
+          if (accept && fromId) {
+            const a = new Set(this.friendships.get(sess.userId) || []); a.add(fromId); this.friendships.set(sess.userId, Array.from(a));
+            const b = new Set(this.friendships.get(fromId) || []); b.add(sess.userId); this.friendships.set(fromId, Array.from(b));
+          }
+          await this.persist();
+          this.emitFriendsPayload(sess.userId, meta.key);
+          const other = (await this.fsGetPlayers()).find((p) => p.userId === fromId);
+          if (other) this.emitFriendsPayload(fromId, this.norm(other.username));
+        } else if (event === "inviteFriendToCustom") {
+          const targetId = String(data?.targetUserId || "");
+          const room = this.rooms.get(sess.roomCode);
+          if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "gameError", data: "Buat atau masuk Custom Room dulu." });
+          const target = (await this.fsGetPlayers()).find((p) => p.userId === targetId);
+          if (!target) return;
+          this.emitToUser(this.norm(target.username), "customInvite", { roomCode: room.code, fromName: sess.username });
+          this.sendSocket(ws, { event: "friendToast", data: `Undangan room ${room.code} dikirim ke ${target.username}.` });
+        } else if (event === "getLeaderboard") {
+          const scope = String(data?.scope || "global"), val = this.norm(data?.value);
+          const players = (await this.fsGetPlayers(true)).filter((p) => {
+            const l = p.location || {};
+            if (scope === "global") return true;
+            if (scope === "national") return this.norm(l.country || "indonesia") === (val || "indonesia");
+            if (scope === "province") return !val || this.norm(l.province).includes(val);
+            if (scope === "regency") return !val || this.norm(l.regency).includes(val);
+            if (scope === "district") return !val || this.norm(l.district).includes(val);
+            return true;
+          }).sort((a, b) => b.rankPoints - a.rankPoints);
+          this.sendSocket(ws, { event: "leaderboardData", data: { list: players.slice(0, 30) } });
+        } else if (event === "joinRankQueue") {
+          this.removeFromAllQueues(meta.key);
+          this.rankQueue.set(meta.key, { key: meta.key, userId: sess.userId, name: sess.username });
+          this.broadcastQueue();
+          if (this.rankQueue.size >= 4) {
+            const batch = Array.from(this.rankQueue.values()).slice(0, 4);
+            for (const b of batch) this.rankQueue.delete(b.key);
+            const code = "RNK" + Math.floor(1000 + Math.random() * 9000);
+            const room = { code, mode: "rank", maxPlayers: 4, players: batch, started: false };
+            this.rooms.set(code, room);
+            for (const b of batch) { const s = this.sessions.get(b.key); if (s) s.roomCode = code; }
+            this.startRoomGame(room, { isRematch: false });
+            await this.persist(); this.broadcastQueue();
+          }
+        } else if (event === "joinClassicQueue") {
+          const size = [2, 3, 4].includes(Number(data?.size)) ? Number(data.size) : 4;
+          this.removeFromAllQueues(meta.key);
+          this.classicQueues[size].set(meta.key, { key: meta.key, userId: sess.userId, name: sess.username });
+          this.broadcastQueue();
+          if (this.classicQueues[size].size >= size) {
+            const batch = Array.from(this.classicQueues[size].values()).slice(0, size);
+            for (const b of batch) this.classicQueues[size].delete(b.key);
+            const code = "CLS" + Math.floor(1000 + Math.random() * 9000);
+            const room = { code, mode: "classic", maxPlayers: size, players: batch, started: false };
+            this.rooms.set(code, room);
+            for (const b of batch) { const s = this.sessions.get(b.key); if (s) s.roomCode = code; }
+            this.startRoomGame(room, { isRematch: false });
+            await this.persist(); this.broadcastQueue();
+          }
+        } else if (event === "cancelQueue") { this.removeFromAllQueues(meta.key); this.broadcastQueue(); }
+        else if (event === "createCustomRoom") {
+          this.evictPlayerFromRooms(meta.key, false);
+          const maxPlayers = [2, 3, 4].includes(Number(data?.maxPlayers)) ? Number(data.maxPlayers) : 4;
+          const code = "RM" + Math.random().toString(36).slice(2, 6).toUpperCase();
+          const room = { code, mode: "custom", maxPlayers, players: [{ key: meta.key, userId: sess.userId, name: sess.username }], started: false };
+          this.rooms.set(code, room); sess.roomCode = code; await this.persist();
+          this.sendSocket(ws, { event: "roomCreated", data: { roomCode: code, maxPlayers } }); this.broadcastLobby(room);
+        } else if (event === "joinCustomRoom") {
+          const code = String(data || "").trim().toUpperCase(); const room = this.rooms.get(code);
+          if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "roomError", data: "Custom room tidak ditemukan." });
+          if (!room.players.some((p) => p.key === meta.key)) {
+            if (room.players.length >= (room.maxPlayers || 4)) return this.sendSocket(ws, { event: "roomError", data: "Room penuh." });
+            room.players.push({ key: meta.key, userId: sess.userId, name: sess.username });
+          }
+          sess.roomCode = code; await this.persist();
+          this.sendSocket(ws, { event: "roomJoined", data: { roomCode: code } }); this.broadcastLobby(room);
+          if (room.started) await this.broadcastRoomState(room);
+        } else if (event === "requestStartRoom") {
+          const room = this.rooms.get(sess.roomCode); if (!room || room.players.length < 2) return this.sendSocket(ws, { event: "gameError", data: "Minimal 2 pemain!" });
+          this.startRoomGame(room, { isRematch: false }); await this.persist();
+        } else if (event === "playCards") {
+          const room = this.rooms.get(sess.roomCode); if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key) return;
+          const ids = new Set(data?.cardIds || []);
+          await this.applyPlay(room, { key: meta.key, userId: sess.userId, name: sess.username }, (room.hands[meta.key] || []).filter((c) => ids.has(c.id)));
+          await this.scheduleNextAlarm();
+        } else if (event === "passTurn") {
+          const room = this.rooms.get(sess.roomCode); if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key || !room.lastPlay || room.requireThreeDiamond) return;
+          await this.applyPass(room, { key: meta.key, userId: sess.userId, name: sess.username }, false);
+          await this.scheduleNextAlarm();
+        } else if (event === "votePlayAgain") {
+          const room = this.rooms.get(sess.roomCode); if (!room || room.mode !== "classic") return;
+          room.playAgainVotes = room.playAgainVotes || [];
+          if (!room.playAgainVotes.includes(meta.key)) room.playAgainVotes.push(meta.key);
+          const votedNames = room.players.filter((p) => room.playAgainVotes.includes(p.key)).map((p) => p.name);
+          for (const p of room.players) this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
+          if (room.players.length >= 2 && room.playAgainVotes.length >= room.players.length) this.startRoomGame(room, { isRematch: true, starterKey: room.lastWinnerKey });
+          await this.persist();
+        } else if (event === "leaveRoomNow") { this.evictPlayerFromRooms(meta.key, true); await this.persist(); }
+        else if (event === "surrenderAndLeave") {
+          const room = this.rooms.get(sess.roomCode);
+          if (room && room.started) await this.handleSurrender(room, meta.key);
         }
-        await this.persist();
-        this.emitFriendsPayload(sess.userId, meta.key);
-        const other = (await this.fsGetPlayers()).find((p) => p.userId === fromId);
-        if (other) this.emitFriendsPayload(fromId, this.norm(other.username));
-      } else if (event === "inviteFriendToCustom") {
-        const targetId = String(data?.targetUserId || "");
-        const room = this.rooms.get(sess.roomCode);
-        if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "gameError", data: "Buat atau masuk Custom Room dulu." });
-        const target = (await this.fsGetPlayers()).find((p) => p.userId === targetId);
-        if (!target) return;
-        this.emitToUser(this.norm(target.username), "customInvite", { roomCode: room.code, fromName: sess.username });
-        this.sendSocket(ws, { event: "friendToast", data: `Undangan room ${room.code} dikirim ke ${target.username}.` });
-      } else if (event === "getLeaderboard") {
-        const scope = String(data?.scope || "global"), val = this.norm(data?.value);
-        const players = (await this.fsGetPlayers(true)).filter((p) => {
-          const l = p.location || {};
-          if (scope === "global") return true;
-          if (scope === "national") return this.norm(l.country || "indonesia") === (val || "indonesia");
-          if (scope === "province") return !val || this.norm(l.province).includes(val);
-          if (scope === "regency") return !val || this.norm(l.regency).includes(val);
-          if (scope === "district") return !val || this.norm(l.district).includes(val);
-          return true;
-        }).sort((a, b) => b.rankPoints - a.rankPoints);
-        this.sendSocket(ws, { event: "leaderboardData", data: { list: players.slice(0, 30) } });
-      } else if (event === "joinRankQueue") {
-        this.removeFromAllQueues(meta.key);
-        this.rankQueue.set(meta.key, { key: meta.key, userId: sess.userId, name: sess.username });
-        this.broadcastQueue();
-        if (this.rankQueue.size >= 4) {
-          const batch = Array.from(this.rankQueue.values()).slice(0, 4);
-          for (const b of batch) this.rankQueue.delete(b.key);
-          const code = "RNK" + Math.floor(1000 + Math.random() * 9000);
-          const room = { code, mode: "rank", maxPlayers: 4, players: batch, started: false };
-          this.rooms.set(code, room);
-          for (const b of batch) { const s = this.sessions.get(b.key); if (s) s.roomCode = code; }
-          this.startRoomGame(room, { isRematch: false });
-          await this.persist(); this.broadcastQueue();
-        }
-      } else if (event === "joinClassicQueue") {
-        const size = [2, 3, 4].includes(Number(data?.size)) ? Number(data.size) : 4;
-        this.removeFromAllQueues(meta.key);
-        this.classicQueues[size].set(meta.key, { key: meta.key, userId: sess.userId, name: sess.username });
-        this.broadcastQueue();
-        if (this.classicQueues[size].size >= size) {
-          const batch = Array.from(this.classicQueues[size].values()).slice(0, size);
-          for (const b of batch) this.classicQueues[size].delete(b.key);
-          const code = "CLS" + Math.floor(1000 + Math.random() * 9000);
-          const room = { code, mode: "classic", maxPlayers: size, players: batch, started: false };
-          this.rooms.set(code, room);
-          for (const b of batch) { const s = this.sessions.get(b.key); if (s) s.roomCode = code; }
-          this.startRoomGame(room, { isRematch: false });
-          await this.persist(); this.broadcastQueue();
-        }
-      } else if (event === "cancelQueue") { this.removeFromAllQueues(meta.key); this.broadcastQueue(); }
-      else if (event === "createCustomRoom") {
-        this.evictPlayerFromRooms(meta.key, false);
-        const maxPlayers = [2, 3, 4].includes(Number(data?.maxPlayers)) ? Number(data.maxPlayers) : 4;
-        const code = "RM" + Math.random().toString(36).slice(2, 6).toUpperCase();
-        const room = { code, mode: "custom", maxPlayers, players: [{ key: meta.key, userId: sess.userId, name: sess.username }], started: false };
-        this.rooms.set(code, room); sess.roomCode = code; await this.persist();
-        this.sendSocket(ws, { event: "roomCreated", data: { roomCode: code, maxPlayers } }); this.broadcastLobby(room);
-      } else if (event === "joinCustomRoom") {
-        const code = String(data || "").trim().toUpperCase(); const room = this.rooms.get(code);
-        if (!room || room.mode !== "custom") return this.sendSocket(ws, { event: "roomError", data: "Custom room tidak ditemukan." });
-        if (!room.players.some((p) => p.key === meta.key)) {
-          if (room.players.length >= (room.maxPlayers || 4)) return this.sendSocket(ws, { event: "roomError", data: "Room penuh." });
-          room.players.push({ key: meta.key, userId: sess.userId, name: sess.username });
-        }
-        sess.roomCode = code; await this.persist();
-        this.sendSocket(ws, { event: "roomJoined", data: { roomCode: code } }); this.broadcastLobby(room);
-        if (room.started) await this.broadcastRoomState(room);
-      } else if (event === "requestStartRoom") {
-        const room = this.rooms.get(sess.roomCode); if (!room || room.players.length < 2) return this.sendSocket(ws, { event: "gameError", data: "Minimal 2 pemain!" });
-        this.startRoomGame(room, { isRematch: false }); await this.persist();
-      } else if (event === "playCards") {
-        const room = this.rooms.get(sess.roomCode); if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key) return;
-        const ids = new Set(data?.cardIds || []);
-        await this.applyPlay(room, { key: meta.key, userId: sess.userId, name: sess.username }, (room.hands[meta.key] || []).filter((c) => ids.has(c.id)));
-        await this.scheduleNextAlarm();
-      } else if (event === "passTurn") {
-        const room = this.rooms.get(sess.roomCode); if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key || !room.lastPlay || room.requireThreeDiamond) return;
-        await this.applyPass(room, { key: meta.key, userId: sess.userId, name: sess.username }, false);
-        await this.scheduleNextAlarm();
-      } else if (event === "votePlayAgain") {
-        const room = this.rooms.get(sess.roomCode); if (!room || room.mode !== "classic") return;
-        room.playAgainVotes = room.playAgainVotes || [];
-        if (!room.playAgainVotes.includes(meta.key)) room.playAgainVotes.push(meta.key);
-        const votedNames = room.players.filter((p) => room.playAgainVotes.includes(p.key)).map((p) => p.name);
-        for (const p of room.players) this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
-        if (room.players.length >= 2 && room.playAgainVotes.length >= room.players.length) this.startRoomGame(room, { isRematch: true, starterKey: room.lastWinnerKey });
-        await this.persist();
-      } else if (event === "leaveRoomNow") { this.evictPlayerFromRooms(meta.key, true); await this.persist(); }
-      else if (event === "surrenderAndLeave") {
-        const room = this.rooms.get(sess.roomCode);
-        if (room && room.started) await this.handleSurrender(room, meta.key);
-      }
+      } catch {}
     });
 
     ws.addEventListener("close", async () => {
-      this.wsMeta.delete(ws); if (!meta.key) return;
-      const map = this.sockets.get(meta.key); if (map && map.get(sid) === ws) { map.delete(sid); if (!map.size) this.sockets.delete(meta.key); }
-      this.removeFromAllQueues(meta.key);
-      const s = this.sessions.get(meta.key); if (s) s.isOffline = true;
-      const activeRoom = this.findRoomByPlayerKey(meta.key);
-      if (activeRoom && activeRoom.started) {
-        activeRoom.disconnectDeadlines = activeRoom.disconnectDeadlines || {};
-        if (!activeRoom.disconnectDeadlines[meta.key]) activeRoom.disconnectDeadlines[meta.key] = Date.now() + 60000;
-      }
-      await this.persist(); this.broadcastQueue(); this.broadcastPresence();
+      try {
+        this.wsMeta.delete(ws); if (!meta.key) return;
+        const map = this.sockets.get(meta.key); if (map && map.get(sid) === ws) { map.delete(sid); if (!map.size) this.sockets.delete(meta.key); }
+        this.removeFromAllQueues(meta.key);
+        const s = this.sessions.get(meta.key); if (s) s.isOffline = true;
+        const activeRoom = this.findRoomByPlayerKey(meta.key);
+        if (activeRoom && activeRoom.started) {
+          activeRoom.disconnectDeadlines = activeRoom.disconnectDeadlines || {};
+          if (!activeRoom.disconnectDeadlines[meta.key]) activeRoom.disconnectDeadlines[meta.key] = Date.now() + 60000;
+        }
+        await this.persist(); this.broadcastQueue(); this.broadcastPresence();
+      } catch {}
     });
   }
 }
-
