@@ -20,14 +20,25 @@
     .btn-slate { background: #334155; color: #f8fafc; }
     .btn-ghost { background: transparent; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.22); }
 
-    /* Logo tier beda-beda & cerah (tanpa teks nama tier) */
-    .tier-logo {
-      width: 56px; height: 38px; border-radius: 9px;
-      display: inline-flex; align-items: center; justify-content: center;
-      vertical-align: middle; font-weight: 900; font-size: 0.92rem; letter-spacing: 0.4px;
-      border: 2px solid currentColor; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
-      user-select: none;
+    .tier-badge-pill {
+      display: inline-flex; align-items: center; gap: 7px; vertical-align: middle;
     }
+    .tier-logo {
+      min-width: 44px; height: 28px; padding: 0 7px; border-radius: 7px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 0.75rem; letter-spacing: 0.5px;
+      border: 2px solid currentColor; box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+    }
+    .fan-hand {
+      display: flex; flex-wrap: nowrap; justify-content: center; align-items: flex-end;
+      overflow-x: auto; padding: 18px 8px 6px; min-height: 112px;
+    }
+    .fan-hand .card-btn {
+      margin-left: -18px; position: relative; transition: transform 0.14s ease;
+    }
+    .fan-hand .card-btn:first-child { margin-left: 0; }
+    .fan-hand .card-btn.selected { transform: translateY(-16px); z-index: 5; }
+
 
     .auth-overlay { position: fixed; inset: 0; background: rgba(2,6,23,0.86); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 60; overflow-y: auto; }
     .auth-card { width: 100%; max-width: 420px; background: #14532d; border: 2px solid #22c55e; border-radius: 18px; padding: 22px; box-shadow: 0 20px 50px rgba(0,0,0,0.55); }
@@ -308,26 +319,33 @@
     const AUTH_KEY = "pantura_remi_saved_auth_v1";
 
     let ws = null, profile = null, gameState = null, manualLogout = false;
-    let tiersData = [
-      { name: "Beginner", min: 0, color: "#34d399", bg: "#064e3b", glyph: "3♦" },
-      { name: "Triwajik", min: 100, color: "#22d3ee", bg: "#164e63", glyph: "♦" },
-      { name: "Fiveting", min: 250, color: "#38bdf8", bg: "#0c4a6e", glyph: "5" },
-      { name: "Sevenlop", min: 450, color: "#818cf8", bg: "#312e81", glyph: "7♠" },
-      { name: "Tenwaru", min: 700, color: "#c084fc", bg: "#581c87", glyph: "10" },
-      { name: "Jack Remi", min: 1000, color: "#f472b6", bg: "#831843", glyph: "J" },
-      { name: "Queen Remi", min: 1400, color: "#fb7185", bg: "#881337", glyph: "Q" },
-      { name: "King Remi", min: 1900, color: "#fbbf24", bg: "#78350f", glyph: "K" },
-      { name: "Ace Remi", min: 2500, color: "#fde047", bg: "#713f12", glyph: "A♠" },
+       let tiersData = [
+      { name: "Beginner", min: 0, code: "BEG", color: "#34d399", bg: "#064e3b" },
+      { name: "Triwajik", min: 100, code: "TRW", color: "#22d3ee", bg: "#164e63" },
+      { name: "Fiveting", min: 250, code: "FIV", color: "#38bdf8", bg: "#0c4a6e" },
+      { name: "Sevenlop", min: 450, code: "SVL", color: "#818cf8", bg: "#312e81" },
+      { name: "Tenwaru", min: 700, code: "TNW", color: "#c084fc", bg: "#581c87" },
+      { name: "Jack Remi", min: 1000, code: "JCK", color: "#f472b6", bg: "#831843" },
+      { name: "Queen Remi", min: 1400, code: "QUN", color: "#fb7185", bg: "#881337" },
+      { name: "King Remi", min: 1900, code: "KNG", color: "#fbbf24", bg: "#78350f" },
+      { name: "Ace Remi", min: 2500, code: "ACE", color: "#fde047", bg: "#713f12" },
     ];
-    const selectedIds = new Set();
 
-    function resolveTier(ti) {
-      if (ti?.glyph && ti?.color && ti?.bg) return ti;
-      return tiersData.find(t => t.name === ti?.name) || tiersData[0];
-    }
-    function tierLogoHtml(ti) {
+    function tierLogoHtml(ti, showName = true) {
       const t = resolveTier(ti);
-      return `<span class="tier-logo" style="color:${t.color};background:linear-gradient(135deg,${t.bg},#0f172a);">${t.glyph}</span>`;
+      const code = t.code || (t.name || "BEG").slice(0, 3).toUpperCase();
+      const chip = `<span class="tier-logo" style="color:${t.color};background:linear-gradient(135deg,${t.bg},#0f172a);">${code}</span>`;
+      if (!showName) return chip;
+      return `<span class="tier-badge-pill">${chip}<span>${t.name}</span></span>`;
+    }
+
+    function openRoadToAceModal() {
+      const cur = profile?.rankPoints ?? 0;
+      roadBody.innerHTML = tiersData.map(t => {
+        const diff = Math.max(0, t.min - cur);
+        return `<div style="display:flex;align-items:center;gap:12px;padding:8px;border-bottom:1px solid #1e293b;">${tierLogoHtml(t, true)}<div><b>${t.min} pts</b> — ${diff === 0 ? "Tercapai" : `Kurang ${diff} poin`}</div></div>`;
+      }).join("");
+      openModal("roadModal");
     }
 
     function showToast(msg, isErr = true) {
@@ -569,16 +587,28 @@
     function renderGame() {
       const isMyTurn = gameState.turnUserId === profile?.userId;
       turnInfo.textContent = isMyTurn ? "Giliran KAMU!" : `Giliran: ${gameState.turnName}`;
-      playersBar.innerHTML = (gameState.playersInfo || []).map(p => `<div class="p-chip ${p.isTurn ? "turn" : ""}">${tierLogoHtml(p.tierInfo)}<span>${p.name} (${p.cardCount})</span></div>`).join("");
+      playersBar.innerHTML = (gameState.playersInfo || []).map(p =>
+        `<div class="p-chip ${p.isTurn ? "turn" : ""}">${tierLogoHtml(p.tierInfo, false)}<span>${p.name} (${p.cardCount})</span></div>`
+      ).join("");
       const top = (gameState.tablePile || []).slice(-1)[0];
-      tableStatus.textContent = top ? `Terakhir: ${top.by}` : "Meja bebas";
-      tableCards.innerHTML = (top?.cards || []).map(c => `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`).join("");
-      myHand.innerHTML = (gameState.myHand || []).map(c => `<button type="button" class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""} ${selectedIds.has(c.id) ? "selected" : ""}" onclick="selectedIds.has('${c.id}')?selectedIds.delete('${c.id}'):selectedIds.add('${c.id}');renderGame();"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></button>`).join("");
+      const isSingle = top?.cards?.length === 1;
+      tableStatus.textContent = top
+        ? (isSingle ? `${top.by} - Single` : `Terakhir: ${top.by}`)
+        : "Meja bebas";
+      tableCards.innerHTML = (top?.cards || []).map(c =>
+        `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
+      ).join("");
+      const hand = gameState.myHand || [];
+      const mid = (hand.length - 1) / 2;
+      myHand.className = "fan-hand";
+      myHand.innerHTML = hand.map((c, i) => {
+        const rot = (i - mid) * 2.2;
+        const arch = Math.abs(i - mid) * 1.4;
+        const sel = selectedIds.has(c.id);
+        const tf = sel ? "translateY(-18px) scale(1.04)" : `translateY(${arch}px) rotate(${rot}deg)`;
+        return `<button type="button" class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""} ${sel ? "selected" : ""}" style="transform:${tf}" onclick="selectedIds.has('${c.id}')?selectedIds.delete('${c.id}'):selectedIds.add('${c.id}');renderGame();"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></button>`;
+      }).join("");
     }
-    function playSelected() { if (!selectedIds.size) return showToast("Pilih kartu dulu."); sendWs("playCards", { cardIds: Array.from(selectedIds) }); selectedIds.clear(); }
-
-    setInterval(() => sendWs("ping"), 25000);
-    connectWs();
   </script>
 </body>
 </html>
