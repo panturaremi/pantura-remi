@@ -1,9 +1,10 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-ban-acct-otp-v13";
+const BUILD_VER = "2026.12.23-sec-lock-otp-v14";
 const OFFLINE_ROOM_TIMEOUT_MS = 60000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
+const DEFAULT_SECURITY_FROM = "security@panturaremi.my.id";
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
@@ -187,6 +188,8 @@ export default {
       headers.set("X-Client-IP", ip);
       if (env?.RESEND_API_KEY) headers.set("X-Resend-Key", String(env.RESEND_API_KEY));
       if (env?.OTP_FROM_EMAIL) headers.set("X-Otp-From", String(env.OTP_FROM_EMAIL));
+      if (env?.SECURITY_FROM_EMAIL) headers.set("X-Security-From", String(env.SECURITY_FROM_EMAIL));
+      if (env?.SECURITY_SIGN_SECRET) headers.set("X-Security-Secret", String(env.SECURITY_SIGN_SECRET));
       return stub.fetch(new Request(request, { headers }));
     }
     if (env.ASSETS) {
@@ -207,6 +210,7 @@ export class RemRoomDO {
     this.state = state; this.env = env;
     this.sessions = new Map(); this.sockets = new Map(); this.wsMeta = new Map();
     this.queue = new Map(); this.rooms = new Map(); this.otpStore = new Map();
+    this.remoteLogoutTokens = new Map();
     this.bans = new Map(); this.regRate = new Map();
     this.adminCreds = null; this.loaded = false; this.playersCache = null; this.playersCacheAt = 0;
   }
@@ -215,6 +219,10 @@ export class RemRoomDO {
   corsHeaders() { return { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization" }; }
   async sha256(text) { const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join(""); }
   invalidatePlayersCache() { this.playersCache = null; this.playersCacheAt = 0; }
+
+  escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
 
   getActiveBan(userId, username) {
     const now = Date.now();
@@ -245,11 +253,32 @@ export class RemRoomDO {
     if (s) s.roomCode = null;
   }
 
+  async forceLogoutAllDevices(key, reason = "REMOTE_LOGOUT") {
+    this.queue.delete(key);
+    this.evictPlayerFromRooms(key, false);
+    const map = this.sockets.get(key);
+    if (map) {
+      for (const [sid, sock] of Array.from(map.entries())) {
+        const meta = this.wsMeta.get(sock);
+        if (meta) meta.isReplaced = true;
+        this.sendSocket(sock, { event: "forceLogout", data: reason });
+        try { sock.close(4002, reason); } catch {}
+        map.delete(sid);
+      }
+      this.sockets.delete(key);
+    }
+    this.sessions.delete(key);
+    await this.persist();
+    this.broadcastQueue();
+    this.broadcastPresence();
+  }
+
   async ensureLoaded() {
     if (this.loaded) return;
     for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
     for (const [k, v] of (await this.state.storage.get("rooms")) || []) this.rooms.set(k, v);
     for (const [k, v] of (await this.state.storage.get("otpStore")) || []) this.otpStore.set(k, v);
+    for (const [k, v] of (await this.state.storage.get("remoteLogoutTokens")) || []) this.remoteLogoutTokens.set(k, v);
     for (const [k, v] of (await this.state.storage.get("bans")) || []) this.bans.set(k, v);
     for (const [k, v] of (await this.state.storage.get("regRate")) || []) this.regRate.set(k, v);
     let creds = await this.state.storage.get("adminCreds");
@@ -265,6 +294,7 @@ export class RemRoomDO {
     await this.state.storage.put("sessions", Array.from(this.sessions.entries()));
     await this.state.storage.put("rooms", Array.from(this.rooms.entries()));
     await this.state.storage.put("otpStore", Array.from(this.otpStore.entries()));
+    await this.state.storage.put("remoteLogoutTokens", Array.from(this.remoteLogoutTokens.entries()));
     await this.state.storage.put("bans", Array.from(this.bans.entries()));
     await this.state.storage.put("regRate", Array.from(this.regRate.entries()));
     await this.scheduleNextAlarm();
@@ -379,10 +409,57 @@ export class RemRoomDO {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ from: `Rem 13 Kartu <${fromAddr}>`, to: [toEmail], subject: "Kode OTP Rem 13 Kartu", html: `<p>Halo <b>${label}</b>,</p><p>Kode OTP sekali pakai (10 menit): <b>${otpCode}</b></p>` }),
+      body: JSON.stringify({ from: `Rem 13 Kartu <${fromAddr}>`, to: [toEmail], subject: "Kode OTP Rem 13 Kartu", html: `<p>Halo <b>${this.escapeHtml(label)}</b>,</p><p>Kode OTP sekali pakai (10 menit): <b>${this.escapeHtml(otpCode)}</b></p>` }),
     });
     if (!res.ok) return { ok: false, error: `Gagal kirim OTP (${res.status}). Periksa domain ${fromAddr} di Resend.` };
     return { ok: true };
+  }
+
+  async sendAttemptAlertEmail(acc, clientIp, logoutUrl, overrideKey = "", overrideSecFrom = "") {
+    const apiKey = overrideKey || this.env?.RESEND_API_KEY;
+    if (!apiKey || !acc?.email) return { ok: false };
+    const fromAddr = overrideSecFrom || this.env?.SECURITY_FROM_EMAIL || DEFAULT_SECURITY_FROM;
+    const safeUser = this.escapeHtml(acc.username);
+    const safeId = this.escapeHtml(acc.userId);
+    const safeIp = this.escapeHtml(clientIp || "-");
+    const safeUrl = this.escapeHtml(logoutUrl);
+    const html = `
+      <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;color:#0f172a;line-height:1.5;">
+        <h2 style="margin:0 0 12px;">Peringatan Keamanan Akun</h2>
+        <p>Ada percobaan masuk ke akun anda dari perangkat lain (IP: <b>${safeIp}</b>).</p>
+        <p>Nama Akun: <b>${safeUser}</b><br/>ID Akun: <b>${safeId}</b></p>
+        <p style="margin:20px 0;">
+          <a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#dc2626;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;">
+            Logout Akun dari Semua Perangkat
+          </a>
+        </p>
+        <div style="height:48px;"></div>
+        <p style="font-size:12px;color:#475569;">
+          Jika tombol di atas tidak berfungsi, salin atau buka link alternatif berikut:<br/>
+          <a href="${safeUrl}" style="color:#0284c7;word-break:break-all;">${safeUrl}</a>
+        </p>
+      </div>`;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        from: `Keamanan Rem 13 Kartu <${fromAddr}>`,
+        to: [acc.email],
+        subject: `Peringatan Login: ${acc.username} (${acc.userId})`,
+        html,
+      }),
+    });
+    return { ok: res.ok };
+  }
+
+  async createRemoteLogoutLink(origin, acc, secretSeed) {
+    const key = this.norm(acc.username);
+    const token = crypto.randomUUID().replace(/-/g, "") + Math.random().toString(36).slice(2, 10);
+    const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    const sig = await this.sha256(`${token}:${key}:${acc.userId}:${expiresAt}:${secretSeed}`);
+    this.remoteLogoutTokens.set(token, { key, userId: String(acc.userId), expiresAt, sig, used: false });
+    await this.persist();
+    return `${origin}/api/security/logout-all?token=${encodeURIComponent(token)}&sig=${encodeURIComponent(sig)}`;
   }
 
   isUserOnline(key) {
@@ -405,8 +482,12 @@ export class RemRoomDO {
     this.env = { ...(this.env || {}) };
     const reqKey = request.headers.get("X-Resend-Key") || "";
     const reqFrom = request.headers.get("X-Otp-From") || "";
+    const reqSecFrom = request.headers.get("X-Security-From") || "";
+    const reqSecSecret = request.headers.get("X-Security-Secret") || "";
     if (reqKey) this.env.RESEND_API_KEY = reqKey;
     if (reqFrom) this.env.OTP_FROM_EMAIL = reqFrom;
+    if (reqSecFrom) this.env.SECURITY_FROM_EMAIL = reqSecFrom;
+    if (reqSecSecret) this.env.SECURITY_SIGN_SECRET = reqSecSecret;
 
     await this.ensureLoaded(); await this.tickRooms();
     const url = new URL(request.url); const cors = this.corsHeaders();
@@ -415,7 +496,25 @@ export class RemRoomDO {
     if (url.pathname === "/api/health") return Response.json({ ok: true, version: BUILD_VER, online: this.countActiveOnline() }, { headers: cors });
     if (url.pathname === "/api/presence") return Response.json({ ok: true, version: BUILD_VER, online: this.countActiveOnline() }, { headers: cors });
     if (url.pathname === "/api/otp-status") {
-      return Response.json({ ok: true, version: BUILD_VER, hasResendKey: Boolean(reqKey || this.env?.RESEND_API_KEY), from: reqFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM }, { headers: cors });
+      return Response.json({ ok: true, version: BUILD_VER, hasResendKey: Boolean(reqKey || this.env?.RESEND_API_KEY), from: reqFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM, securityFrom: reqSecFrom || this.env?.SECURITY_FROM_EMAIL || DEFAULT_SECURITY_FROM }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/security/logout-all" && request.method === "GET") {
+      const token = String(url.searchParams.get("token") || "").trim();
+      const sig = String(url.searchParams.get("sig") || "").trim();
+      const rec = this.remoteLogoutTokens.get(token);
+      const secretSeed = reqSecSecret || this.env?.SECURITY_SIGN_SECRET || reqKey || this.env?.RESEND_API_KEY || "pantura-remi-sec";
+      let valid = false;
+      if (rec && !rec.used && Date.now() <= rec.expiresAt && sig) {
+        const expected = await this.sha256(`${token}:${rec.key}:${rec.userId}:${rec.expiresAt}:${secretSeed}`);
+        valid = sig === expected;
+      }
+      if (!valid) {
+        return new Response("<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:32px;background:#0f172a;color:#f8fafc'><h2>Link tidak valid atau sudah kedaluwarsa.</h2></body>", { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      }
+      rec.used = true;
+      await this.forceLogoutAllDevices(rec.key, "REMOTE_LOGOUT");
+      return new Response("<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:32px;background:#0f172a;color:#f8fafc'><h2>Berhasil Logout dari Semua Perangkat</h2><p>Sesi akun Anda telah dihentikan. Silakan login kembali di <a href='/' style='color:#38bdf8'>panturaremi.my.id</a>.</p></body>", { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
 
     if (url.pathname === "/api/auth/send-otp" && request.method === "POST") {
@@ -431,6 +530,11 @@ export class RemRoomDO {
         const rate = this.regRate.get(clientIp) || { count: 0, resetAt: Date.now() + 86400000 };
         if (Date.now() > rate.resetAt) { rate.count = 0; rate.resetAt = Date.now() + 86400000; }
         if (rate.count >= 5) return Response.json({ ok: false, error: "Batas registrasi harian tercapai (anti-spam akun)." }, { status: 429, headers: cors });
+      } else if (purpose === "FORGOT_PASSWORD") {
+        const ident = this.norm(b.identifier || b.username || b.email);
+        const acc = players.find((x) => this.norm(x.username) === ident || this.norm(x.email) === ident);
+        if (!acc || !acc.email) return Response.json({ ok: false, error: "Akun atau email tidak ditemukan." }, { status: 404, headers: cors });
+        key = this.norm(acc.username); label = acc.username; email = this.norm(acc.email);
       } else {
         const acc = players.find((x) => x.userId === String(b.userId || ""));
         if (!acc) return Response.json({ ok: false, error: "Akun tidak ditemukan." }, { status: 404, headers: cors });
@@ -444,7 +548,31 @@ export class RemRoomDO {
       const mailRes = await this.sendOtpEmail(email, label, otpCode, reqKey, reqFrom);
       if (!mailRes.ok) { this.otpStore.delete(`${purpose}:${email}`); return Response.json({ ok: false, error: mailRes.error }, { status: 502, headers: cors }); }
       await this.persist();
-      return Response.json({ ok: true }, { headers: cors });
+      return Response.json({ ok: true, maskedEmail: email.replace(/^(.).+(@.+)$/, "$1***$2") }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/auth/reset-password" && request.method === "POST") {
+      const b = await request.json().catch(() => ({}));
+      const ident = this.norm(b.identifier || b.username || b.email);
+      const otpCode = String(b.otp || "").trim();
+      const newPassword = String(b.newPassword || "").trim();
+      if (newPassword.length < 4) return Response.json({ ok: false, error: "Password baru minimal 4 karakter." }, { status: 400, headers: cors });
+      const players = await this.fsGetPlayers(true);
+      const acc = players.find((x) => this.norm(x.username) === ident || this.norm(x.email) === ident);
+      if (!acc || !acc.email) return Response.json({ ok: false, error: "Akun tidak ditemukan." }, { status: 404, headers: cors });
+      const email = this.norm(acc.email);
+      const rec = this.otpStore.get(`FORGOT_PASSWORD:${email}`);
+      const otpHash = await this.sha256(`otp:FORGOT_PASSWORD:${email}:${otpCode}`);
+      if (!rec || rec.used || Date.now() > rec.expiresAt || rec.otpHash !== otpHash || rec.key !== this.norm(acc.username)) {
+        return Response.json({ ok: false, error: "Kode OTP tidak valid atau kedaluwarsa." }, { status: 400, headers: cors });
+      }
+      rec.used = true;
+      this.otpStore.delete(`FORGOT_PASSWORD:${email}`);
+      const newHash = await this.sha256(`${this.norm(acc.username)}:${newPassword}`);
+      const ok = await this.fsPatchPlayer(acc.docId || acc.userId, { passHash: { stringValue: newHash } }, ["passHash"]);
+      if (!ok) return Response.json({ ok: false, error: "Gagal menyimpan password baru." }, { status: 500, headers: cors });
+      await this.forceLogoutAllDevices(this.norm(acc.username), "PASSWORD_CHANGED");
+      return Response.json({ ok: true, message: "Password diperbarui. Semua perangkat lama telah di-logout." }, { headers: cors });
     }
 
     if (url.pathname === "/api/session/offline" && request.method === "POST") {
@@ -521,7 +649,7 @@ export class RemRoomDO {
     if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
       const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
-      this.handleSocket(server, url.searchParams, clientIp);
+      this.handleSocket(server, url.searchParams, clientIp, url.origin, reqKey, reqSecFrom, reqSecSecret);
       return new Response(null, { status: 101, webSocket: client });
     }
     return Response.json({ ok: false }, { status: 404, headers: cors });
@@ -650,7 +778,7 @@ export class RemRoomDO {
     await this.persist();
   }
 
-  handleSocket(ws, params, clientIp) {
+  handleSocket(ws, params, clientIp, origin, reqKey, reqSecFrom, reqSecSecret) {
     ws.accept();
     const sid = String(params.get("sid") || "").trim();
     const meta = { key: null, username: null, sid, isReplaced: false };
@@ -686,6 +814,17 @@ export class RemRoomDO {
         }
         const ban = this.getActiveBan(acc.userId, acc.username);
         if (ban) return this.sendSocket(ws, { event: "authError", data: { message: "Akun Anda sedang dibanned.", ban } });
+
+        if (event === "loginAccount") {
+          const existingSess = this.sessions.get(key);
+          const alreadyLoggedIn = existingSess && !existingSess.isOffline && existingSess.sessionId !== sid && this.isUserOnline(key);
+          if (alreadyLoggedIn) {
+            const secretSeed = reqSecSecret || this.env?.SECURITY_SIGN_SECRET || reqKey || this.env?.RESEND_API_KEY || "pantura-remi-sec";
+            const logoutUrl = await this.createRemoteLogoutLink(origin || "https://panturaremi.my.id", acc, secretSeed);
+            await this.sendAttemptAlertEmail(acc, clientIp, logoutUrl, reqKey, reqSecFrom);
+            return this.sendSocket(ws, { event: "authError", data: "Akun sedang login di perangkat lain. Peringatan keamanan & tombol logout jarak jauh telah dikirim ke email pemilik." });
+          }
+        }
 
         this.kickOtherSessions(key, sid, "SYNC_RELOAD");
         meta.key = key; meta.username = acc.username; this.clearRoomDisconnect(key);
@@ -727,7 +866,7 @@ export class RemRoomDO {
         if (!doc || doc.passHash !== oldHash) return this.sendSocket(ws, { event: "gameError", data: "Sandi lama tidak cocok." });
         const newHash = await this.sha256(`${this.norm(doc.username)}:${data?.newPassword || ""}`);
         await this.fsPatchPlayer(doc.docId || doc.userId, { passHash: { stringValue: newHash } }, ["passHash"]);
-        this.sendSocket(ws, { event: "accountUpdated", data: { profile: {}, message: "Sandi berhasil diganti." } });
+        await this.forceLogoutAllDevices(meta.key, "PASSWORD_CHANGED");
       } else if (event === "changeEmail") {
         const email = this.norm(data?.newEmail), otpCode = String(data?.otp || "").trim();
         const rec = this.otpStore.get(`CHANGE_EMAIL:${email}`);
