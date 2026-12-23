@@ -26,4 +26,3 @@ export function getRankTierInfo(pts = 0) {
   }
   return { ...cur, nextMin: next ? next.min : null, tiers: RANK_TIERS };
 }
-
