@@ -19,6 +19,8 @@
     .btn-red { background: #ef4444; color: #fff; }
     .btn-slate { background: #334155; color: #f8fafc; }
     .btn-ghost { background: transparent; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.22); }
+    .btn-skip-on { background: #22c55e; color: #052e16; }
+    .btn-skip-off { background: #475569; color: #e2e8f0; }
 
     .tier-badge-pill { display: inline-flex; align-items: center; gap: 7px; vertical-align: middle; }
     .tier-logo {
@@ -51,14 +53,17 @@
     .players-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .p-chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: #0f172a; border: 1px solid #334155; font-size: 0.85rem; color: #f8fafc; }
     .p-chip.turn { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; }
-    .table-area { min-height: 195px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; position: relative; }
+    .table-area { min-height: 205px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; position: relative; }
     .prestart-banner { font-size: 0.86rem; font-weight: 800; color: #fde047; background: rgba(15,23,42,0.78); border: 1px solid rgba(250,204,21,0.45); padding: 4px 12px; border-radius: 999px; }
     .countdown-big { font-size: 2.6rem; font-weight: 900; color: #fde047; text-shadow: 0 4px 16px rgba(0,0,0,0.65); line-height: 1; margin: 4px 0; }
     .game-over-note { font-size: 0.85rem; font-weight: 800; color: #fde047; background: rgba(15,23,42,0.85); border: 1px solid rgba(250,204,21,0.5); padding: 4px 12px; border-radius: 999px; }
     .table-owner-label { font-size: 0.9rem; font-weight: 800; color: #f8fafc; min-height: 20px; }
     .table-combo-label { font-size: 0.92rem; font-weight: 800; color: #fde047; min-height: 20px; }
-    .pile-stack-stage { position: relative; width: 220px; height: 108px; display: flex; align-items: center; justify-content: center; }
-    .pile-tilt-layer { position: absolute; display: flex; gap: 4px; align-items: center; justify-content: center; transition: transform 0.2s ease; }
+    .rem-notice { font-size: 0.84rem; font-weight: 800; color: #fef08a; background: rgba(127,29,29,0.72); border: 1px solid #f87171; padding: 4px 12px; border-radius: 999px; text-align: center; }
+    .pile-stack-stage { position: relative; width: 320px; height: 108px; display: flex; align-items: center; justify-content: center; }
+    .pile-tilt-layer { position: absolute; display: flex; gap: 3px; align-items: center; justify-content: center; transition: transform 0.2s ease; }
+    .pile-tilt-layer.compact .card-btn { width: 42px; height: 62px; padding: 4px; font-size: 0.72rem; }
+    .card-btn.blank-card { background: #f8fafc; color: transparent; border-color: #cbd5e1; }
     .fan-hand { display: flex; flex-wrap: nowrap; justify-content: center; align-items: flex-end; overflow-x: auto; padding: 20px 10px 8px; min-height: 118px; }
     .fan-hand .card-btn { margin-left: -18px; position: relative; transition: transform 0.14s ease; flex-shrink: 0; }
     .fan-hand .card-btn:first-child { margin-left: 0; }
@@ -139,7 +144,7 @@
         <svg width="34" height="34"><use href="#logo-pantura-remi"/></svg>
         <h1>Pantura Remi</h1>
       </div>
-      <div class="auth-sub">Rem 13 Kartu Online • Full House • REM 4 • Jeda 30s</div>
+      <div class="auth-sub">Rem 13 Kartu Online • Full House • REM 4 • Jeda 15s</div>
 
       <div class="tabs">
         <button type="button" class="tab-btn active" id="tabLogin" onclick="switchAuthTab('login')">Login Email</button>
@@ -229,16 +234,20 @@
             <b id="turnInfo" style="font-size:1rem;">Giliran</b>
             <span class="my-turn-pill" id="myTurnPill" style="display:none;">GILIRAN ANDA</span>
           </div>
-          <button class="btn-red" onclick="sendWs('surrenderAndLeave');">Menyerah</button>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="btn-red" onclick="sendWs('surrenderAndLeave');">Menyerah</button>
+            <button class="btn-skip-off" id="btnAutoSkip" onclick="toggleAutoSkip()">Auto Skip: OFF</button>
+          </div>
         </div>
         <div class="players-bar" id="playersBar"></div>
         <div class="table-area">
           <div class="prestart-banner" id="preStartBanner" style="display:none;"></div>
           <div class="countdown-big" id="countdownBig" style="display:none;"></div>
           <div class="game-over-note" id="gameOverNote" style="display:none;">Game selesai</div>
-          <div class="table-owner-label" id="tableOwnerLabel"></div>
           <div class="table-combo-label" id="tableComboLabel"></div>
           <div class="cards-row" id="tableCards"></div>
+          <div class="table-owner-label" id="tableOwnerLabel"></div>
+          <div class="rem-notice" id="remNotice" style="display:none;"></div>
         </div>
         <div class="fan-hand" id="myHand"></div>
         <div class="mobile-hand" id="myHandMobile"></div>
@@ -247,6 +256,22 @@
           <button class="btn-green" id="btnPlayCards" onclick="playSelected()">Banting Kartu</button>
           <button class="btn-red" id="btnPassTurn" onclick="selectedIds.clear(); sendWs('passTurn');">Pass</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Invite Modal -->
+  <div class="modal-backdrop" id="inviteModal">
+    <div class="modal-card" style="max-width:400px;text-align:center;">
+      <h3 style="margin:0 0 8px;color:#facc15;">Undangan Custom Room</h3>
+      <p id="inviteText" style="margin:0 0 12px;color:#e2e8f0;">-</p>
+      <label style="display:flex;align-items:center;justify-content:center;gap:8px;font-size:0.84rem;color:#cbd5e1;margin-bottom:14px;cursor:pointer;">
+        <input type="checkbox" id="chkMuteInvite5m" style="width:auto;margin:0;" />
+        <span>Jangan terima undangan ini selama 5 menit</span>
+      </label>
+      <div style="display:flex;gap:8px;justify-content:center;">
+        <button class="btn-green" onclick="acceptCustomInvite()">Gabung</button>
+        <button class="btn-red" onclick="declineCustomInvite()">Tolak</button>
       </div>
     </div>
   </div>
@@ -378,9 +403,10 @@
     const sid = sessionStorage.getItem("rem_sid") || crypto.randomUUID();
     sessionStorage.setItem("rem_sid", sid);
     const AUTH_KEY = "pantura_remi_saved_auth_v1";
+    const INVITE_MUTE_KEY = "pantura_remi_invite_mute_until";
 
-    let ws = null, profile = null, gameState = null, manualLogout = false, pendingAuth = null;
-    let editHandMode = false, customHandOrder = [], lastHandSignature = "", draggedCardId = null;
+    let ws = null, profile = null, gameState = null, manualLogout = false, pendingAuth = null, pendingInviteCode = null;
+    let editHandMode = false, customHandOrder = [], lastHandSignature = "", draggedCardId = null, autoSkipEnabled = false;
     let resultTimer = null, endDelayTimer = null, goBannerTimer = null, resultCountdown = 0;
     let wasPreStart = false;
     let tiersData = [
@@ -429,8 +455,21 @@
     }
 
     function playSoundEffect(kind, text = "", opts = {}) {
-      if (kind === "cards" && Array.isArray(opts.ranks) && opts.ranks.length) {
-        speakText(opts.ranks.map(r => cardRankToSpeech(r, !!opts.isCounter)).join(" "));
+      if (kind === "cards") {
+        const type = opts.comboType;
+        if (type === "SINGLE" && Array.isArray(opts.ranks) && opts.ranks.length) {
+          speakText(cardRankToSpeech(opts.ranks[0], !!opts.isCounter));
+        } else if (type === "TRIPLE") {
+          speakText(`tris ${cardRankToSpeech(opts.comboRank || opts.ranks?.[0] || "")}`);
+        } else if (type === "FULL_HOUSE") {
+          speakText(`fullhouse ${cardRankToSpeech(opts.comboRank || opts.ranks?.[0] || "")}`);
+        } else if (type === "STRAIGHT") {
+          speakText(`seri ${opts.comboLen || opts.ranks?.length || 3}`);
+        } else if (type === "STRAIGHT_FLUSH") {
+          speakText(`seri flush ${opts.comboLen || opts.ranks?.length || 3}`);
+        } else if (Array.isArray(opts.ranks) && opts.ranks.length) {
+          speakText(opts.ranks.map(r => cardRankToSpeech(r, !!opts.isCounter)).join(" "));
+        }
       } else if (text) {
         speakText(text);
       }
@@ -468,6 +507,29 @@
     function openModal(id) { document.getElementById(id).style.display = "flex"; }
     function closeModal(id) { document.getElementById(id).style.display = "none"; }
     function toggleForgotBox() { forgotBox.style.display = forgotBox.style.display === "none" ? "block" : "none"; }
+
+    function toggleAutoSkip() {
+      autoSkipEnabled = !autoSkipEnabled;
+      btnAutoSkip.textContent = `Auto Skip: ${autoSkipEnabled ? "ON" : "OFF"}`;
+      btnAutoSkip.className = autoSkipEnabled ? "btn-skip-on" : "btn-skip-off";
+      if (autoSkipEnabled && gameState && gameState.turnUserId === profile?.userId && gameState.lastPlay && !gameState.requireThreeDiamond) {
+        selectedIds.clear();
+        sendWs("passTurn");
+      }
+    }
+
+    function acceptCustomInvite() {
+      if (chkMuteInvite5m.checked) localStorage.setItem(INVITE_MUTE_KEY, String(Date.now() + 5 * 60 * 1000));
+      const code = pendingInviteCode;
+      pendingInviteCode = null;
+      closeModal("inviteModal");
+      if (code) sendWs("joinCustomRoom", code);
+    }
+    function declineCustomInvite() {
+      if (chkMuteInvite5m.checked) localStorage.setItem(INVITE_MUTE_KEY, String(Date.now() + 5 * 60 * 1000));
+      pendingInviteCode = null;
+      closeModal("inviteModal");
+    }
 
     function switchAuthTab(t) {
       tabLogin.classList.toggle("active", t === "login");
@@ -560,6 +622,7 @@
       btnEditCards.textContent = "Edit Kartu";
       gameOverNote.style.display = "none";
       countdownBig.style.display = "none";
+      remNotice.style.display = "none";
       matchResultBox.innerHTML = "";
       activeGameChrome.style.display = "block";
       gameControls.style.display = "flex";
@@ -698,9 +761,7 @@
         const moveHandler = (ev) => {
           const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.("[data-card-id]");
           const targetId = target?.dataset?.cardId;
-          if (targetId && targetId !== draggedCardId) {
-            reorderCardToTarget(draggedCardId, targetId);
-          }
+          if (targetId && targetId !== draggedCardId) reorderCardToTarget(draggedCardId, targetId);
         };
         const upHandler = () => {
           btn.classList.remove("dragging");
@@ -721,6 +782,14 @@
       const isPreStart = !!(gameState.preStartUntil && now < gameState.preStartUntil);
       const isMyTurn = gameState.turnUserId === profile?.userId;
       myTurnPill.style.display = isMyTurn ? "inline-flex" : "none";
+
+      if (autoSkipEnabled && !isPreStart && isMyTurn && gameState.lastPlay && !gameState.requireThreeDiamond) {
+        autoSkipEnabled = false;
+        btnAutoSkip.textContent = "Auto Skip: OFF";
+        btnAutoSkip.className = "btn-skip-off";
+        selectedIds.clear();
+        sendWs("passTurn");
+      }
 
       if (isPreStart) {
         wasPreStart = true;
@@ -757,16 +826,27 @@
       const turnSec = gameState.turnDeadline ? Math.max(0, Math.ceil((gameState.turnDeadline - now) / 1000)) : 0;
       tableOwnerLabel.textContent = top ? `${top.by} • ${isPreStart ? "" : `${turnSec}s`}` : (isPreStart ? "" : `${gameState.turnName} • ${turnSec}s`);
       tableComboLabel.textContent = top ? `${top.label || ""} (Tumpukan ${pile.length}/3)` : "";
+      if (gameState.remActive && gameState.remHolderName) {
+        remNotice.style.display = "inline-block";
+        remNotice.textContent = `${gameState.remHolderName} melakukan rem, mempersilahkan pemain lain untuk melakukan bom jika ada.`;
+      } else {
+        remNotice.style.display = "none";
+      }
+
       if (!pile.length) {
         tableCards.innerHTML = "";
       } else {
         const tilts = [-8, 0, 8];
         const offsets = [-14, 0, 14];
         tableCards.innerHTML = `<div class="pile-stack-stage">` + pile.map((g, idx) => {
+          const isTop = idx === pile.length - 1;
+          const isCompact = (g.cards || []).length > 3;
           const rot = tilts[idx] ?? 0;
           const dx = offsets[idx] ?? 0;
-          return `<div class="pile-tilt-layer" style="z-index:${idx + 1};transform:translateX(${dx}px) rotate(${rot}deg);">` + (g.cards || []).map(c =>
-            `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
+          return `<div class="pile-tilt-layer ${isCompact ? "compact" : ""}" style="z-index:${idx + 1};transform:translateX(${dx}px) rotate(${rot}deg);">` + (g.cards || []).map(c =>
+            isTop
+              ? `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
+              : `<div class="card-btn blank-card"></div>`
           ).join("") + `</div>`;
         }).join("") + `</div>`;
       }
@@ -945,7 +1025,12 @@
             return `<tr><td>${i + 1}</td><td>${p.username}</td><td>${tierLogoHtml(p.tierInfo, true)}</td><td>${p.rankPoints}</td><td>${[loc.regency, loc.province, loc.country].filter(Boolean).join(", ") || "-"}</td></tr>`;
           }).join("");
         } else if (event === "customInvite") {
-          if (confirm(`${data.fromName} mengundang ke room ${data.roomCode}. Gabung?`)) sendWs("joinCustomRoom", data.roomCode);
+          const muteUntil = Number(localStorage.getItem(INVITE_MUTE_KEY) || 0);
+          if (Date.now() < muteUntil) return;
+          pendingInviteCode = data.roomCode;
+          chkMuteInvite5m.checked = false;
+          inviteText.textContent = `${data.fromName} mengundang ke room ${data.roomCode}. Gabung?`;
+          openModal("inviteModal");
         } else if (event === "friendToast") showToast(data, false);
         else if (event === "gameError" || event === "roomError") showToast(data, true);
         else if (event === "gameEndedDelayed") {
