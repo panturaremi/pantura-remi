@@ -1,6 +1,6 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-ban-acct-otp-v12";
+const BUILD_VER = "2026.12.23-ban-acct-otp-v13";
 const OFFLINE_ROOM_TIMEOUT_MS = 60000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -180,11 +180,13 @@ export default {
     if (url.pathname === "/yuki" || url.pathname === "/yuki/") return new Response(YUKI_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...cors } });
     if (!env.REM_ROOMS) return new Response("Missing REM_ROOMS binding", { status: 500, headers: cors });
 
-    const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global"));
+    const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global-v2"));
     if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
       const headers = new Headers(request.headers);
       const ip = request.headers.get("CF-Connecting-IP") || "0.0.0.0";
       headers.set("X-Client-IP", ip);
+      if (env?.RESEND_API_KEY) headers.set("X-Resend-Key", String(env.RESEND_API_KEY));
+      if (env?.OTP_FROM_EMAIL) headers.set("X-Otp-From", String(env.OTP_FROM_EMAIL));
       return stub.fetch(new Request(request, { headers }));
     }
     if (env.ASSETS) {
@@ -370,10 +372,10 @@ export class RemRoomDO {
     return deletedAny ? { ok: true } : { ok: false, error: "Gagal menghapus dokumen" };
   }
 
-  async sendOtpEmail(toEmail, label, otpCode) {
-    const apiKey = this.env?.RESEND_API_KEY;
+  async sendOtpEmail(toEmail, label, otpCode, overrideKey = "", overrideFrom = "") {
+    const apiKey = overrideKey || this.env?.RESEND_API_KEY;
     if (!apiKey) return { ok: false, error: "RESEND_API_KEY belum di-set di Worker." };
-    const fromAddr = this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM;
+    const fromAddr = overrideFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -400,12 +402,21 @@ export class RemRoomDO {
   }
 
   async fetch(request) {
+    this.env = { ...(this.env || {}) };
+    const reqKey = request.headers.get("X-Resend-Key") || "";
+    const reqFrom = request.headers.get("X-Otp-From") || "";
+    if (reqKey) this.env.RESEND_API_KEY = reqKey;
+    if (reqFrom) this.env.OTP_FROM_EMAIL = reqFrom;
+
     await this.ensureLoaded(); await this.tickRooms();
     const url = new URL(request.url); const cors = this.corsHeaders();
     const clientIp = request.headers.get("X-Client-IP") || "0.0.0.0";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/api/health") return Response.json({ ok: true, version: BUILD_VER, online: this.countActiveOnline() }, { headers: cors });
     if (url.pathname === "/api/presence") return Response.json({ ok: true, version: BUILD_VER, online: this.countActiveOnline() }, { headers: cors });
+    if (url.pathname === "/api/otp-status") {
+      return Response.json({ ok: true, version: BUILD_VER, hasResendKey: Boolean(reqKey || this.env?.RESEND_API_KEY), from: reqFrom || this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM }, { headers: cors });
+    }
 
     if (url.pathname === "/api/auth/send-otp" && request.method === "POST") {
       const b = await request.json().catch(() => ({}));
@@ -430,7 +441,7 @@ export class RemRoomDO {
       const otpCode = String(Math.floor(100000 + Math.random() * 900000));
       const otpHash = await this.sha256(`otp:${purpose}:${email}:${otpCode}`);
       this.otpStore.set(`${purpose}:${email}`, { otpHash, key, expiresAt: Date.now() + OTP_TTL_MS, used: false });
-      const mailRes = await this.sendOtpEmail(email, label, otpCode);
+      const mailRes = await this.sendOtpEmail(email, label, otpCode, reqKey, reqFrom);
       if (!mailRes.ok) { this.otpStore.delete(`${purpose}:${email}`); return Response.json({ ok: false, error: mailRes.error }, { status: 502, headers: cors }); }
       await this.persist();
       return Response.json({ ok: true }, { headers: cors });
@@ -644,6 +655,7 @@ export class RemRoomDO {
     const sid = String(params.get("sid") || "").trim();
     const meta = { key: null, username: null, sid, isReplaced: false };
     this.wsMeta.set(ws, meta);
+    this.sendSocket(ws, { event: "serverVersion", data: { version: BUILD_VER } });
     this.sendSocket(ws, { event: "presenceUpdate", data: { online: this.countActiveOnline() } });
 
     ws.addEventListener("message", async (ev) => {
