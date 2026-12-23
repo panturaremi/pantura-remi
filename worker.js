@@ -1,7 +1,9 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-rem4-fh-v10";
+const BUILD_VER = "2026.12.23-otp-room24-playagain-v11";
 const OFFLINE_ROOM_TIMEOUT_MS = 60000;
+const OTP_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
@@ -202,6 +204,7 @@ export class RemRoomDO {
     this.wsMeta = new Map();
     this.queue = new Map();
     this.rooms = new Map();
+    this.otpStore = new Map();
     this.adminCreds = null;
     this.loaded = false;
     this.playersCache = null;
@@ -226,7 +229,14 @@ export class RemRoomDO {
 
   evictPlayerFromRooms(key, keepFinishedRoom = false) {
     for (const [code, room] of Array.from(this.rooms.entries())) {
-      if (keepFinishedRoom && room.finished && !room.started) continue;
+      if (keepFinishedRoom && room.finished && !room.started) {
+        room.playAgainVotes = (room.playAgainVotes || []).filter((k) => k !== key);
+        const votedNames = room.players.filter((p) => room.playAgainVotes.includes(p.key)).map((p) => p.name);
+        for (const p of room.players) {
+          this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
+        }
+        continue;
+      }
       const before = room.players.length;
       room.players = room.players.filter((p) => p.key !== key);
       if (room.hands && room.hands[key]) delete room.hands[key];
@@ -246,6 +256,7 @@ export class RemRoomDO {
     if (this.loaded) return;
     for (const [k, v] of (await this.state.storage.get("sessions")) || []) this.sessions.set(k, v);
     for (const [k, v] of (await this.state.storage.get("rooms")) || []) this.rooms.set(k, v);
+    for (const [k, v] of (await this.state.storage.get("otpStore")) || []) this.otpStore.set(k, v);
 
     let creds = await this.state.storage.get("adminCreds");
     if (!creds) {
@@ -289,6 +300,7 @@ export class RemRoomDO {
   async persist() {
     await this.state.storage.put("sessions", Array.from(this.sessions.entries()));
     await this.state.storage.put("rooms", Array.from(this.rooms.entries()));
+    await this.state.storage.put("otpStore", Array.from(this.otpStore.entries()));
     await this.scheduleNextAlarm();
   }
 
@@ -358,25 +370,24 @@ export class RemRoomDO {
 
   async abortMatchPenalty(room, culpritKey, reasonLabel) {
     room.started = false; room.finished = true; room.disconnectDeadlines = {};
+    room.players = room.players.filter((p) => p.key !== culpritKey);
+    room.playAgainVotes = [];
     const all = await this.fsGetPlayers(true);
-    const culprit = room.players.find((p) => p.key === culpritKey);
-    if (culprit) {
-      const doc = all.find((x) => x.userId === culprit.userId);
-      if (doc) {
-        const nextCredit = Math.max(0, (doc.creditScore ?? 100) - 5);
-        await this.fsPatchPlayer(doc.docId || doc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
-      }
+    const culpritDoc = all.find((x) => this.norm(x.username) === culpritKey);
+    if (culpritDoc) {
+      const nextCredit = Math.max(0, (culpritDoc.creditScore ?? 100) - 5);
+      await this.fsPatchPlayer(culpritDoc.docId || culpritDoc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
     }
     const summary = room.players.map((p) => ({
       userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length,
-      deltaText: p.key === culpritKey ? "Kalah (-5 Kredit)" : "Tidak Sah (0)", isWin: false,
+      deltaText: "Tidak Sah (0)", isWin: false,
     }));
     for (const p of room.players) {
       const s = this.sessions.get(p.key);
-      if (s) s.roomCode = null;
+      if (s) s.roomCode = room.code;
       this.emitToUser(p.key, "gameEnded", {
         winnerName: "TIDAK ADA",
-        reason: `Pertandingan dibatalkan: ${culprit?.name || "Pemain"} ${reasonLabel} (-5 kredit).`,
+        reason: `Pertandingan dibatalkan: ${culpritDoc?.username || culpritKey} ${reasonLabel} (-5 kredit).`,
         summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length, invalidMatch: true,
       });
     }
@@ -394,6 +405,7 @@ export class RemRoomDO {
         docId,
         userId: f.userId?.stringValue || docId,
         username: f.username?.stringValue || "",
+        email: f.email?.stringValue || "",
         passHash: f.passHash?.stringValue || "",
         rankPoints: Number(f.rankPoints?.integerValue ?? 0),
         creditScore: Number(f.creditScore?.integerValue ?? 100),
@@ -414,6 +426,7 @@ export class RemRoomDO {
         fields: {
           userId: { stringValue: p.userId },
           username: { stringValue: p.username },
+          email: { stringValue: p.email || "" },
           passHash: { stringValue: p.passHash },
           rankPoints: { integerValue: String(p.rankPoints) },
           creditScore: { integerValue: String(p.creditScore) },
@@ -461,6 +474,30 @@ export class RemRoomDO {
     return deletedAny ? { ok: true } : { ok: false, error: lastError };
   }
 
+  async sendOtpEmail(toEmail, username, otpCode) {
+    const apiKey = this.env?.RESEND_API_KEY;
+    if (!apiKey) return { ok: false, error: "RESEND_API_KEY belum dikonfigurasi di Worker." };
+    const fromAddr = this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM;
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        from: `Rem 13 Kartu <${fromAddr}>`,
+        to: [toEmail],
+        subject: "Kode OTP Registrasi Rem 13 Kartu",
+        html: `<p>Halo <b>${username}</b>,</p><p>Kode OTP registrasi Anda (sekali pakai, berlaku 10 menit):</p><h2 style="letter-spacing:4px;">${otpCode}</h2>`,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, error: `Gagal kirim email OTP (${res.status}): ${errText || "Resend error"}` };
+    }
+    return { ok: true };
+  }
+
   isUserOnline(key) {
     const s = this.sessions.get(key);
     if (!s || s.isOffline) return false;
@@ -498,6 +535,30 @@ export class RemRoomDO {
 
     if (url.pathname === "/api/health") return Response.json({ ok: true, do: "online", version: BUILD_VER, online: this.countActiveOnline(), queue: this.queue.size, rooms: this.rooms.size }, { headers: cors });
     if (url.pathname === "/api/presence") return Response.json({ ok: true, version: BUILD_VER, online: this.countActiveOnline(), queueCount: this.queue.size }, { headers: cors });
+
+    if (url.pathname === "/api/auth/send-otp" && request.method === "POST") {
+      const { username = "", email = "" } = await request.json().catch(() => ({}));
+      const u = String(username).trim();
+      const em = this.norm(email);
+      if (u.length < 3 || !em.includes("@")) return Response.json({ ok: false, error: "Username min 3 dan email harus valid." }, { status: 400, headers: cors });
+      const players = await this.fsGetPlayers(true);
+      if (players.some((x) => this.norm(x.username) === this.norm(u))) {
+        return Response.json({ ok: false, error: "Username sudah terdaftar." }, { status: 409, headers: cors });
+      }
+      if (players.some((x) => this.norm(x.email) === em)) {
+        return Response.json({ ok: false, error: "Email sudah terdaftar." }, { status: 409, headers: cors });
+      }
+      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      const otpHash = await this.sha256(`otp:${em}:${otpCode}`);
+      this.otpStore.set(em, { otpHash, usernameKey: this.norm(u), expiresAt: Date.now() + OTP_TTL_MS, used: false });
+      const mailRes = await this.sendOtpEmail(em, u, otpCode);
+      if (!mailRes.ok) {
+        this.otpStore.delete(em);
+        return Response.json({ ok: false, error: mailRes.error }, { status: 502, headers: cors });
+      }
+      await this.persist();
+      return Response.json({ ok: true, from: this.env?.OTP_FROM_EMAIL || DEFAULT_OTP_FROM }, { headers: cors });
+    }
 
     if (url.pathname === "/api/session/offline" && request.method === "POST") {
       let body = {};
@@ -872,7 +933,7 @@ export class RemRoomDO {
     };
     for (const p of room.players) {
       const s = this.sessions.get(p.key);
-      if (s) s.roomCode = null;
+      if (s) s.roomCode = room.code;
       if (isBom) this.emitToUser(p.key, "sfxEvent", { type: "BOMB", by: payload.winnerName });
       this.emitToUser(p.key, "gameEndedDelayed", payload);
     }
@@ -901,8 +962,21 @@ export class RemRoomDO {
         const key = this.norm(u);
         let acc = null;
         if (event === "registerAccount") {
+          const email = this.norm(data?.email);
+          const otpCode = String(data?.otp || "").trim();
+          if (!email.includes("@") || !/^\d{6}$/.test(otpCode)) {
+            return this.sendSocket(ws, { event: "authError", data: "Email dan kode OTP 6 digit wajib diisi." });
+          }
+          const rec = this.otpStore.get(email);
+          const otpHash = await this.sha256(`otp:${email}:${otpCode}`);
+          if (!rec || rec.used || Date.now() > rec.expiresAt || rec.otpHash !== otpHash || rec.usernameKey !== key) {
+            return this.sendSocket(ws, { event: "authError", data: "Kode OTP tidak valid, sudah dipakai, atau kedaluwarsa." });
+          }
           if (players.some((x) => this.norm(x.username) === key)) return this.sendSocket(ws, { event: "authError", data: "Username sudah terdaftar." });
-          acc = { userId: String(Math.floor(100000 + Math.random() * 900000)), username: u, passHash: hash, rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
+          if (players.some((x) => this.norm(x.email) === email)) return this.sendSocket(ws, { event: "authError", data: "Email sudah terdaftar." });
+          rec.used = true;
+          this.otpStore.delete(email);
+          acc = { userId: String(Math.floor(100000 + Math.random() * 900000)), username: u, email, passHash: hash, rankPoints: 0, creditScore: 100, wins: 0, losses: 0 };
           if (!(await this.fsCreatePlayer(acc))) return this.sendSocket(ws, { event: "authError", data: "Gagal menyimpan akun." });
         } else {
           acc = players.find((x) => this.norm(x.username) === key && x.passHash === hash);
@@ -958,7 +1032,7 @@ export class RemRoomDO {
         const room = this.rooms.get(code);
         if (!room) return this.sendSocket(ws, { event: "roomError", data: "Room tidak ditemukan." });
         if (!room.players.some((p) => p.key === meta.key)) {
-          if (room.players.length >= 4) return this.sendSocket(ws, { event: "roomError", data: "Room penuh." });
+          if (room.players.length >= 4) return this.sendSocket(ws, { event: "roomError", data: "Room penuh (maksimal 4 pemain)." });
           room.players.push({ key: meta.key, userId: sess.userId, name: sess.username });
         }
         sess.roomCode = code; await this.persist();
@@ -966,7 +1040,11 @@ export class RemRoomDO {
         if (room.started) this.broadcastRoomState(room);
       } else if (event === "requestStartRoom") {
         const room = this.rooms.get(sess.roomCode);
-        if (room) { this.startRoomGame(room, { isRematch: false }); await this.persist(); }
+        if (!room) return;
+        if (room.players.length < 2) return this.sendSocket(ws, { event: "gameError", data: "Custom Room minimal 2 pemain!" });
+        if (room.players.length > 4) return this.sendSocket(ws, { event: "gameError", data: "Custom Room maksimal 4 pemain!" });
+        this.startRoomGame(room, { isRematch: false });
+        await this.persist();
       } else if (event === "joinRankQueue") {
         this.queue.set(meta.key, { key: meta.key, userId: sess.userId, name: sess.username });
         this.broadcastQueue();
@@ -999,18 +1077,23 @@ export class RemRoomDO {
       } else if (event === "votePlayAgain") {
         const room = this.rooms.get(sess.roomCode);
         if (!room) return;
-        room.playAgainVotes = room.playAgainVotes || [];
+        room.players = room.players.filter((p) => this.isUserOnline(p.key));
+        room.playAgainVotes = (room.playAgainVotes || []).filter((k) => room.players.some((p) => p.key === k));
         if (!room.playAgainVotes.includes(meta.key)) room.playAgainVotes.push(meta.key);
         const votedNames = room.players.filter((p) => room.playAgainVotes.includes(p.key)).map((p) => p.name);
-        for (const p of room.players) this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
-        if (room.playAgainVotes.length >= room.players.length) this.startRoomGame(room, { isRematch: true, starterKey: room.lastWinnerKey });
+        for (const p of room.players) {
+          this.emitToUser(p.key, "playAgainUpdate", { votesCount: room.playAgainVotes.length, totalPlayers: room.players.length, votedNames });
+        }
+        if (room.players.length >= 2 && room.playAgainVotes.length >= room.players.length) {
+          this.startRoomGame(room, { isRematch: true, starterKey: room.lastWinnerKey });
+        }
         await this.persist();
       } else if (event === "surrenderAndLeave") {
         const room = this.rooms.get(sess.roomCode);
         if (room) {
           if (room.started) {
             await this.abortMatchPenalty(room, meta.key, "menyerah / keluar");
-            this.rooms.delete(room.code);
+            if (room.players.length === 0) this.rooms.delete(room.code);
           } else {
             room.players = room.players.filter((p) => p.key !== meta.key);
             if (room.players.length === 0) this.rooms.delete(room.code);
