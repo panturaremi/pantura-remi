@@ -6,7 +6,21 @@ import { RemRoomDO } from "./src/game/room-engine.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.23-r13";
+const BUILD_VER = "pantura-remi-2026.12.23-r14";
+
+function buildForwardedHeaders(request, env) {
+  const headers = new Headers(request.headers);
+  headers.set("X-Client-IP", request.headers.get("CF-Connecting-IP") || "0.0.0.0");
+  headers.set("X-Geo-Country", request.headers.get("CF-IPCountry") || "ID");
+  headers.set("X-Geo-Region", request.headers.get("CF-Region") || "");
+  headers.set("X-Geo-City", request.headers.get("CF-IPCity") || "");
+  if (env?.RESEND_API_KEY) headers.set("X-Resend-Key", String(env.RESEND_API_KEY));
+  if (env?.OTP_FROM_EMAIL) headers.set("X-Otp-From", String(env.OTP_FROM_EMAIL));
+  if (env?.SECURITY_FROM_EMAIL) headers.set("X-Security-From", String(env.SECURITY_FROM_EMAIL));
+  if (env?.SECURITY_SIGN_SECRET) headers.set("X-Security-Secret", String(env.SECURITY_SIGN_SECRET));
+  headers.set("X-Build-Ver", BUILD_VER);
+  return headers;
+}
 
 export default {
   async fetch(request, env) {
@@ -38,16 +52,19 @@ export default {
     if (!env.REM_ROOMS) return new Response("Missing REM_ROOMS binding", { status: 500, headers: cors });
 
     const stub = env.REM_ROOMS.get(env.REM_ROOMS.idFromName("global-v2"));
-    const headers = new Headers(request.headers);
-    headers.set("X-Client-IP", request.headers.get("CF-Connecting-IP") || "0.0.0.0");
-    headers.set("X-Geo-Country", request.headers.get("CF-IPCountry") || "ID");
-    headers.set("X-Geo-Region", request.headers.get("CF-Region") || "");
-    headers.set("X-Geo-City", request.headers.get("CF-IPCity") || "");
-    if (env?.RESEND_API_KEY) headers.set("X-Resend-Key", String(env.RESEND_API_KEY));
-    if (env?.OTP_FROM_EMAIL) headers.set("X-Otp-From", String(env.OTP_FROM_EMAIL));
-    if (env?.SECURITY_FROM_EMAIL) headers.set("X-Security-From", String(env.SECURITY_FROM_EMAIL));
-    if (env?.SECURITY_SIGN_SECRET) headers.set("X-Security-Secret", String(env.SECURITY_SIGN_SECRET));
-    headers.set("X-Build-Ver", BUILD_VER);
+    const headers = buildForwardedHeaders(request, env);
+
+    if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
+      const wsUrl = new URL(request.url);
+      wsUrl.searchParams.set("ip", headers.get("X-Client-IP") || "0.0.0.0");
+      wsUrl.searchParams.set("country", headers.get("X-Geo-Country") || "ID");
+      wsUrl.searchParams.set("region", headers.get("X-Geo-Region") || "");
+      wsUrl.searchParams.set("city", headers.get("X-Geo-City") || "");
+      if (env?.RESEND_API_KEY) wsUrl.searchParams.set("rk", String(env.RESEND_API_KEY));
+      if (env?.SECURITY_FROM_EMAIL) wsUrl.searchParams.set("sf", String(env.SECURITY_FROM_EMAIL));
+      if (env?.SECURITY_SIGN_SECRET) wsUrl.searchParams.set("ss", String(env.SECURITY_SIGN_SECRET));
+      return stub.fetch(wsUrl.toString(), { headers: request.headers });
+    }
 
     if (url.pathname.startsWith("/api/admin/")) {
       return handleAdminHttp(request, env, stub, headers, cors);
@@ -62,7 +79,7 @@ export default {
       return handleAuthHttp(request, env, stub, headers, cors);
     }
 
-    if (url.pathname.startsWith("/api/") || url.pathname === "/ws" || url.pathname.startsWith("/ws/")) {
+    if (url.pathname.startsWith("/api/")) {
       return stub.fetch(new Request(request, { headers }));
     }
 
