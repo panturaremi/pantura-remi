@@ -1,4 +1,4 @@
-const BUILD_VER = "pantura-remi-2026.12.23-r5";
+const BUILD_VER = "pantura-remi-2026.12.23-r6";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -451,7 +451,6 @@ export class RemRoomDO {
   buildDeck() { const deck = []; for (let r = 0; r < RANKS.length; r++) for (let s = 0; s < SUITS.length; s++) deck.push({ id: `${RANKS[r]}${SUITS[s]}`, rank: RANKS[r], suit: SUITS[s], power: r * 4 + s }); for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; } return deck; }
   dealWithRareRem4(players) { const deck = this.buildDeck(); const hands = {}; players.forEach((p) => { hands[p.key] = deck.splice(0, 13).sort((a, b) => a.power - b.power); }); return hands; }
 
-  // Hanya: Single, Seri/Seri Flush (min 3 kartu), Tris, Full House (tris > pair), Four of a Kind (tanpa 1 kartu tambahan)
   classifyCombo(cards) {
     if (!cards.length) return null;
     const sorted = [...cards].sort((a, b) => a.power - b.power);
@@ -519,8 +518,10 @@ export class RemRoomDO {
     this.broadcastRoomState(room);
   }
 
+  // Maksimal 3 tumpukan; tumpukan ke-3 ke atas menghapus yang paling bawah
   pushTablePile(room, entry) {
-    room.tablePile = [...(room.tablePile || []), entry].slice(-8);
+    const next = [...(room.tablePile || []), entry];
+    room.tablePile = next.length > 3 ? next.slice(next.length - 3) : next;
   }
 
   async broadcastRoomState(room) {
@@ -546,6 +547,7 @@ export class RemRoomDO {
   async applyPlay(room, player, picked) {
     if (room.preStartUntil && Date.now() < room.preStartUntil) return this.emitToUser(player.key, "gameError", "Tunggu jeda awal 30 detik selesai!");
     const isFreeDiscard = room.freeDiscardForKey === player.key;
+    const isCounter = !!room.lastPlay && !isFreeDiscard;
     const baseCombo = this.classifyCombo(picked);
     if (!baseCombo) return this.emitToUser(player.key, "gameError", "Kombinasi tidak sah! (Hanya Single, Tris, Seri/Flush min 3, Full House, Forth)");
     const combo = isFreeDiscard ? { ...baseCombo, label: baseCombo.label } : baseCombo;
@@ -557,6 +559,11 @@ export class RemRoomDO {
 
     const isRemCard = combo.type === "SINGLE" && combo.rank === "2";
     const isDiscardedRem = isFreeDiscard && picked.length === 1 && picked[0]?.rank === "2";
+
+    const cardRanks = combo.cards.map((c) => c.rank);
+    for (const p of room.players) {
+      this.emitToUser(p.key, "soundEvent", { kind: "cards", by: player.name, ranks: cardRanks, isCounter });
+    }
 
     if (isDiscardedRem) {
       this.pushTablePile(room, { by: player.name, label: "Single Card", cards: combo.cards });
@@ -573,9 +580,6 @@ export class RemRoomDO {
 
     room.freeDiscardForKey = null;
     this.pushTablePile(room, { by: player.name, label: combo.label, cards: combo.cards });
-    if (isRemCard) {
-      for (const p of room.players) this.emitToUser(p.key, "soundEvent", { kind: "rem", by: player.name });
-    }
     if (room.remActive && room.remHolderKey === player.key) { room.remActive = false; room.remHolderKey = null; }
     if (room.remActive && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`);
     if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!");
@@ -631,7 +635,7 @@ export class RemRoomDO {
       reason: "Anda menyerah (-5 poin kredit skor).",
       summary,
       isWinner: false,
-      staySeconds: 15,
+      staySeconds: 30,
     });
     for (const p of remainingPlayers) {
       const s = this.sessions.get(p.key); if (s) s.roomCode = null;
@@ -882,7 +886,7 @@ export class RemRoomDO {
 
         const activeRoom = this.findRoomByPlayerKey(key);
         const dcDeadline = activeRoom?.disconnectDeadlines?.[key] || 0;
-        const canRejoinRoom = !!(activeRoom && dcDeadline && Date.now() < dcDeadline);
+        const canRejoinRoom = !!(activeRoom && (activeRoom.started || (dcDeadline && Date.now() < dcDeadline)));
 
         if (event === "loginAccount" && !canRejoinRoom) {
           const existing = this.sessions.get(key);
