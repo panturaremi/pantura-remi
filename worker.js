@@ -1,4 +1,4 @@
-const BUILD_VER = "pantura-remi-2026.12.23-r9";
+const BUILD_VER = "pantura-remi-2026.12.23-r10";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -80,6 +80,7 @@ const YUKI_HTML = `<!DOCTYPE html>
       <h2 style="margin:0;">Dashboard Player</h2>
       <div>
         <button class="info" onclick="loadPlayers()">Refresh</button>
+        <button class="warn" onclick="rebootServer()">Reboot Server</button>
         <button class="danger" id="logoutBtn" style="display:none;" onclick="logoutAdmin()">Logout Admin</button>
       </div>
     </div>
@@ -148,6 +149,14 @@ const YUKI_HTML = `<!DOCTYPE html>
       loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block"; loadPlayers();
     }
     function logoutAdmin() { localStorage.removeItem("yuki_token"); location.reload(); }
+    async function rebootServer() {
+      if (!confirm("Reboot server global? Semua room aktif akan dibatalkan tanpa kalah/menang dan client akan reload.")) return;
+      const r = await fetch("/api/admin/server/reboot", { method:"POST", headers:{ Authorization:"Bearer "+token } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return notify(d.error || "Gagal reboot", true);
+      notify("Server di-reboot, semua client disinkronkan");
+      loadPlayers();
+    }
     async function loadPlayers() {
       const r = await fetch("/api/admin/players", { headers: { Authorization: "Bearer " + token } });
       if (r.status === 401) return logoutAdmin();
@@ -701,8 +710,9 @@ export class RemRoomDO {
 
     room.freeDiscardForKey = null;
     this.pushTablePile(room, { by: player.name, label: combo.label, cards: combo.cards });
+    const bombedHolderKey = room.remActive && room.remHolderKey && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5)) ? room.remHolderKey : null;
     if (room.remActive && room.remHolderKey === player.key) { room.remActive = false; room.remHolderKey = null; }
-    if (room.remActive && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`);
+    if (bombedHolderKey) return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`, bombedHolderKey);
     if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!");
     if (isRemCard) {
       room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0;
@@ -751,11 +761,8 @@ export class RemRoomDO {
     const remainingPlayers = room.players.filter((p) => p.key !== playerKey);
     const winner = remainingPlayers[0];
     const summary = room.players.map((p) => ({
-      userId: p.userId,
-      name: p.name,
-      remaining: (room.hands?.[p.key] || []).length,
-      deltaText: p.key === playerKey ? "Menyerah (-5 Kredit)" : "Game Tidak Valid",
-      isWin: false,
+      userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length,
+      deltaText: p.key === playerKey ? "Menyerah (-5 Kredit)" : "Game Tidak Valid", isWin: false,
     }));
     this.emitToUser(playerKey, "gameEndedDelayed", {
       mode: room.mode, allowRematch: false, winnerName: winner?.name || "-",
@@ -773,14 +780,25 @@ export class RemRoomDO {
     await this.persist();
   }
 
-  async finishMatch(room, winnerKey, reason) {
+  async finishMatch(room, winnerKey, reason, bombedKey = null) {
     room.started = false; room.finished = true; room.remActive = false; room.remHolderKey = null; room.freeDiscardForKey = null; room.disconnectDeadlines = {}; room.playAgainVotes = []; room.lastWinnerKey = winnerKey;
-    const ranked = [...room.players].sort((a, b) => a.key === winnerKey ? -1 : b.key === winnerKey ? 1 : (room.hands?.[a.key] || []).length - (room.hands?.[b.key] || []).length);
-    const rankDeltas = [3, 1, 0, -1];
+    const winner = room.players.find((p) => p.key === winnerKey);
+    const bombed = bombedKey ? room.players.find((p) => p.key === bombedKey) : null;
+    const middle = room.players
+      .filter((p) => p.key !== winnerKey && p.key !== bombedKey)
+      .sort((a, b) => (room.hands?.[a.key] || []).length - (room.hands?.[b.key] || []).length);
+    const ranked = [winner, ...middle, bombed].filter(Boolean);
+    const rankDeltas = room.players.length === 4 ? [3, 1, 0, -1] : room.players.length === 3 ? [2, 0, -1] : [1, -1];
     const summary = ranked.map((p, idx) => {
-      const deltaRank = room.mode === "rank" ? (rankDeltas[idx] ?? 0) : 0;
+      const isBombed = bombedKey && p.key === bombedKey;
+      const deltaRank = room.mode === "rank" ? (isBombed ? (rankDeltas[rankDeltas.length - 1] ?? -1) : (rankDeltas[idx] ?? 0)) : 0;
       const deltaCredit = room.mode === "custom" ? 0 : 1;
-      return { userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length, deltaText: `${room.mode === "rank" ? `${deltaRank >= 0 ? "+" : ""}${deltaRank} Rank, ` : ""}${deltaCredit ? "+1 Kredit" : "0 Kredit"}`, deltaRank, deltaCredit, isWin: idx === 0 };
+      return {
+        userId: p.userId, name: p.name,
+        remaining: isBombed ? "-" : (room.hands?.[p.key] || []).length,
+        deltaText: `${room.mode === "rank" ? `${deltaRank >= 0 ? "+" : ""}${deltaRank} Rank, ` : ""}${deltaCredit ? "+1 Kredit" : "0 Kredit"}${isBombed ? " (Kena Bom)" : ""}`,
+        deltaRank, deltaCredit, isWin: p.key === winnerKey,
+      };
     });
     const all = await this.fsGetPlayers(true);
     for (const s of summary) {
@@ -793,7 +811,7 @@ export class RemRoomDO {
       }
     }
     const allowRematch = room.mode === "classic";
-    const winnerName = room.players.find((x) => x.key === winnerKey)?.name || "-";
+    const winnerName = winner?.name || "-";
     const payload = { mode: room.mode, allowRematch, winnerUserId: winnerKey, winnerName, reason, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length, staySeconds: 30 };
     for (const p of room.players) {
       const s = this.sessions.get(p.key); if (s) s.roomCode = allowRematch ? room.code : null;
@@ -905,6 +923,18 @@ export class RemRoomDO {
       const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const tokens = (await this.state.storage.get("adminTokens")) || {}; tokens[token] = Date.now() + 43200000; await this.state.storage.put("adminTokens", tokens);
       return Response.json({ ok: true, token, adminUsername: this.adminCreds.username }, { headers: cors });
+    }
+
+    if (url.pathname === "/api/admin/server/reboot" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      this.rooms.clear();
+      this.rankQueue.clear();
+      for (const q of Object.values(this.classicQueues)) q.clear();
+      for (const s of this.sessions.values()) s.roomCode = null;
+      this.emitToAll("serverReboot", { version: BUILD_VER, reason: "Server di-reboot oleh admin. Room aktif dibatalkan tanpa kalah/menang." });
+      await this.persist();
+      this.broadcastQueue();
+      return Response.json({ ok: true }, { headers: cors });
     }
 
     if (url.pathname === "/api/admin/credentials" && request.method === "POST") {
