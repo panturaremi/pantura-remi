@@ -1,4 +1,4 @@
-const BUILD_VER = "pantura-remi-2026.12.23-full";
+const BUILD_VER = "pantura-remi-2026.12.23-r2";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -262,7 +262,7 @@ export class RemRoomDO {
         const active = room.players[room.turnIdx];
         if (!active) continue;
         const isRemTurn = !!(room.remActive && room.remHolderKey === active.key);
-        if (room.lastPlay && !room.requireThreeDiamond && !isRemTurn) await this.applyPass(room, active);
+        if (room.lastPlay && !room.requireThreeDiamond && !isRemTurn) await this.applyPass(room, active, true);
         else {
           const hand = room.hands[active.key] || [];
           const picked = room.requireThreeDiamond ? [hand.find((c) => c.id === "3♦") || hand[0]].filter(Boolean) : [hand[0]].filter(Boolean);
@@ -270,6 +270,13 @@ export class RemRoomDO {
         }
       }
     }
+  }
+
+  findRoomByPlayerKey(key) {
+    for (const room of this.rooms.values()) {
+      if ((room.players || []).some((p) => p.key === key)) return room;
+    }
+    return null;
   }
 
   async abortMatchPenalty(room, culpritKey, reasonLabel) {
@@ -281,12 +288,14 @@ export class RemRoomDO {
     if (culpritDoc) {
       const nextCredit = Math.max(0, (culpritDoc.creditScore ?? 100) - 5);
       await this.fsPatchPlayer(culpritDoc.docId || culpritDoc.userId, { creditScore: { integerValue: String(nextCredit) } }, ["creditScore"]);
+      this.emitToUser(culpritKey, "profileStatsSync", { rankPoints: culpritDoc.rankPoints, tierInfo: getRankTierInfo(culpritDoc.rankPoints), creditScore: nextCredit });
     }
     const summary = room.players.map((p) => ({ userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length, deltaText: "Tidak Sah (0)", deltaRank: 0, isWin: false }));
     for (const p of room.players) {
-      const s = this.sessions.get(p.key); if (s) s.roomCode = room.code;
+      const s = this.sessions.get(p.key); if (s) s.roomCode = null;
       this.emitToUser(p.key, "gameEnded", { mode: room.mode, allowRematch: false, winnerName: "TIDAK ADA", reason: `Pertandingan dibatalkan: ${culprit?.name || culpritKey} ${reasonLabel} (-5 kredit).`, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length });
     }
+    this.rooms.delete(room.code);
   }
 
   async fsGetPlayers(forceRefresh = false) {
@@ -514,6 +523,7 @@ export class RemRoomDO {
         userId: p.userId, name: p.name, rankPoints: pts, tierInfo: getRankTierInfo(pts),
         creditScore: acc?.creditScore ?? 100, wins, losses,
         cardCount: (room.hands?.[p.key] || []).length, isTurn: idx === room.turnIdx,
+        disconnected: Boolean(room.disconnectDeadlines?.[p.key]),
       };
     });
     for (const p of room.players) {
@@ -529,15 +539,20 @@ export class RemRoomDO {
     if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Kombinasi tidak bisa mengalahkan kartu di meja (Single harus kembang sama, kecuali 2)!");
     room.hands[player.key] = (room.hands[player.key] || []).filter((c) => !new Set(picked.map((x) => x.id)).has(c.id));
     room.requireThreeDiamond = false; room.tablePile.push({ by: player.name, cards: combo.cards });
+    const isRemCard = combo.type === "SINGLE" && combo.rank === "2";
+    if (isRemCard) {
+      for (const p of room.players) this.emitToUser(p.key, "soundEvent", { kind: "rem", by: player.name });
+    }
     if (room.remActive && room.remHolderKey === player.key) { room.remActive = false; room.remHolderKey = null; }
     if (room.remActive && room.remHolderKey !== player.key && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return this.finishMatch(room, player.key, `BOM ${combo.type} menghantam pemegang REM!`);
     if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!");
-    if (combo.type === "SINGLE" && combo.rank === "2") { room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = room.players.findIndex((p) => p.key === player.key); room.turnDeadline = Date.now() + 25000; }
+    if (isRemCard) { room.remActive = true; room.remHolderKey = player.key; room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = room.players.findIndex((p) => p.key === player.key); room.turnDeadline = Date.now() + 25000; }
     else { room.lastPlay = combo; room.lastLeaderKey = player.key; room.passCount = 0; room.turnIdx = (room.turnIdx + 1) % room.players.length; room.turnDeadline = Date.now() + 15000; }
     await this.persist(); await this.broadcastRoomState(room);
   }
 
-  async applyPass(room, player) {
+  async applyPass(room, player, isTimeout = false) {
+    for (const p of room.players) this.emitToUser(p.key, "soundEvent", { kind: "lewat", by: player.name, timeout: isTimeout });
     room.passCount = (room.passCount || 0) + 1;
     if (room.passCount >= room.players.length - 1) {
       const leaderIdx = room.lastLeaderKey ? room.players.findIndex((p) => p.key === room.lastLeaderKey) : -1;
@@ -570,8 +585,12 @@ export class RemRoomDO {
       }
     }
     const allowRematch = room.mode === "classic";
-    const payload = { mode: room.mode, allowRematch, winnerName: room.players.find((x) => x.key === winnerKey)?.name || "-", reason, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length };
-    for (const p of room.players) { const s = this.sessions.get(p.key); if (s) s.roomCode = allowRematch ? room.code : null; this.emitToUser(p.key, "gameEndedDelayed", payload); }
+    const winnerName = room.players.find((x) => x.key === winnerKey)?.name || "-";
+    const payload = { mode: room.mode, allowRematch, winnerUserId: winnerKey, winnerName, reason, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length, staySeconds: 30 };
+    for (const p of room.players) {
+      const s = this.sessions.get(p.key); if (s) s.roomCode = allowRematch ? room.code : null;
+      this.emitToUser(p.key, "gameEndedDelayed", { ...payload, isWinner: p.key === winnerKey });
+    }
     if (!allowRematch) this.rooms.delete(room.code);
     await this.persist();
   }
@@ -784,7 +803,11 @@ export class RemRoomDO {
         const ban = this.getActiveBan(acc.userId, acc.username);
         if (ban) return this.sendSocket(ws, { event: "accountBanned", data: ban });
 
-        if (event === "loginAccount") {
+        const activeRoom = this.findRoomByPlayerKey(key);
+        const dcDeadline = activeRoom?.disconnectDeadlines?.[key] || 0;
+        const canRejoinRoom = !!(activeRoom && dcDeadline && Date.now() < dcDeadline);
+
+        if (event === "loginAccount" && !canRejoinRoom) {
           const existing = this.sessions.get(key);
           if (existing && !existing.isOffline && existing.sessionId !== sid && this.isUserOnline(key)) {
             const cdKey = `${key}:${clientIp}`;
@@ -800,13 +823,17 @@ export class RemRoomDO {
 
         this.kickOtherSessions(key, sid, "SYNC_RELOAD");
         meta.key = key; meta.userId = acc.userId; meta.username = acc.username;
-        this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: null, isOffline: false, lastSeen: Date.now() });
+        this.sessions.set(key, { username: acc.username, userId: acc.userId, sessionId: sid, roomCode: canRejoinRoom ? activeRoom.code : null, isOffline: false, lastSeen: Date.now() });
         let map = this.sockets.get(key); if (!map) { map = new Map(); this.sockets.set(key, map); } map.set(sid, ws);
+        if (canRejoinRoom && activeRoom.disconnectDeadlines) {
+          delete activeRoom.disconnectDeadlines[key];
+        }
         await this.persist();
         const loc = this.locations.get(acc.userId) || geo;
         this.sendSocket(ws, { event: "authSuccess", data: { profile: { userId: acc.userId, name: acc.username, email: acc.email, rankPoints: acc.rankPoints, tierInfo: getRankTierInfo(acc.rankPoints), creditScore: acc.creditScore, wins: acc.wins, losses: acc.losses, location: loc } } });
         this.emitFriendsPayload(acc.userId, key);
         this.broadcastPresence();
+        if (canRejoinRoom) await this.broadcastRoomState(activeRoom);
         return;
       }
 
@@ -964,7 +991,7 @@ export class RemRoomDO {
         await this.applyPlay(room, { key: meta.key, userId: sess.userId, name: sess.username }, (room.hands[meta.key] || []).filter((c) => ids.has(c.id)));
       } else if (event === "passTurn") {
         const room = this.rooms.get(sess.roomCode); if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key || !room.lastPlay || room.requireThreeDiamond) return;
-        await this.applyPass(room, { key: meta.key, userId: sess.userId, name: sess.username });
+        await this.applyPass(room, { key: meta.key, userId: sess.userId, name: sess.username }, false);
       } else if (event === "votePlayAgain") {
         const room = this.rooms.get(sess.roomCode); if (!room || room.mode !== "classic") return;
         room.playAgainVotes = room.playAgainVotes || [];
@@ -986,6 +1013,11 @@ export class RemRoomDO {
       const map = this.sockets.get(meta.key); if (map && map.get(sid) === ws) { map.delete(sid); if (!map.size) this.sockets.delete(meta.key); }
       this.removeFromAllQueues(meta.key);
       const s = this.sessions.get(meta.key); if (s) s.isOffline = true;
+      const activeRoom = this.findRoomByPlayerKey(meta.key);
+      if (activeRoom && activeRoom.started) {
+        activeRoom.disconnectDeadlines = activeRoom.disconnectDeadlines || {};
+        if (!activeRoom.disconnectDeadlines[meta.key]) activeRoom.disconnectDeadlines[meta.key] = Date.now() + 60000;
+      }
       await this.persist(); this.broadcastQueue(); this.broadcastPresence();
     });
   }
