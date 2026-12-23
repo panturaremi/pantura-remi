@@ -1,4 +1,4 @@
-const BUILD_VER = "pantura-remi-2026.12.23-r2";
+const BUILD_VER = "pantura-remi-2026.12.23-r3";
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
@@ -454,27 +454,32 @@ export class RemRoomDO {
   classifyCombo(cards) {
     if (!cards.length) return null;
     const sorted = [...cards].sort((a, b) => a.power - b.power);
-    if (sorted.length === 1) return { type: "SINGLE", len: 1, top: sorted[0].power, suit: sorted[0].suit, rank: sorted[0].rank, cards: sorted };
-    if (sorted.length === 2 && sorted[0].rank === sorted[1].rank) return { type: "PAIR", len: 2, top: sorted[1].power, cards: sorted };
-    if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", len: 3, top: sorted[2].power, cards: sorted };
-    if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", len: 4, top: sorted[3].power, cards: sorted };
+    if (sorted.length === 1) return { type: "SINGLE", label: "Single Card", len: 1, top: sorted[0].power, suit: sorted[0].suit, rank: sorted[0].rank, cards: sorted };
+    if (sorted.length === 2 && sorted[0].rank === sorted[1].rank) return { type: "PAIR", label: "Pair", len: 2, top: sorted[1].power, cards: sorted };
+    if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", label: "Tris", len: 3, top: sorted[2].power, cards: sorted };
+    if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", label: "Forth", len: 4, top: sorted[3].power, cards: sorted };
     if (sorted.length === 5) {
       const counts = new Map(); for (const c of sorted) counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
       if (counts.size === 2) {
         let tripleRank = null, pairRank = null;
         for (const [rk, cnt] of counts.entries()) { if (cnt === 3) tripleRank = rk; if (cnt === 2) pairRank = rk; }
-        if (tripleRank && pairRank && RANKS.indexOf(pairRank) < RANKS.indexOf(tripleRank)) return { type: "FULL_HOUSE", len: 5, top: Math.max(...sorted.filter((c) => c.rank === tripleRank).map((c) => c.power)), cards: sorted };
+        if (tripleRank && pairRank && RANKS.indexOf(pairRank) < RANKS.indexOf(tripleRank)) return { type: "FULL_HOUSE", label: "Full House", len: 5, top: Math.max(...sorted.filter((c) => c.rank === tripleRank).map((c) => c.power)), cards: sorted };
       }
     }
     if (sorted.length >= 3 && sorted.every((c) => c.rank !== "2")) {
       const rIdx = sorted.map((c) => RANKS.indexOf(c.rank));
-      if (rIdx.every((v, i) => i === 0 || v === rIdx[i - 1] + 1)) return { type: sorted.every((c) => c.suit === sorted[0].suit) ? "STRAIGHT_FLUSH" : "STRAIGHT", len: sorted.length, top: sorted[sorted.length - 1].power, cards: sorted };
+      if (rIdx.every((v, i) => i === 0 || v === rIdx[i - 1] + 1)) {
+        const isFlush = sorted.every((c) => c.suit === sorted[0].suit);
+        return { type: isFlush ? "STRAIGHT_FLUSH" : "STRAIGHT", label: isFlush ? "Seri Flush" : "Seri", len: sorted.length, top: sorted[sorted.length - 1].power, cards: sorted };
+      }
     }
     return null;
   }
 
   canBeat(combo, lastPlay, room) {
-    if (room?.remActive && room.remHolderKey === room.players[room.turnIdx]?.key) {
+    const curPlayer = room?.players[room.turnIdx];
+    if (curPlayer && room?.freeDiscardForKey === curPlayer.key) return true;
+    if (room?.remActive && room.remHolderKey === curPlayer?.key) {
       return ["SINGLE", "PAIR", "TRIPLE", "FULL_HOUSE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
     }
     if (!lastPlay) return true;
@@ -503,6 +508,7 @@ export class RemRoomDO {
   startRoomGame(room, opts = {}) {
     const isRematch = !!opts.isRematch;
     room.started = true; room.finished = false; room.tablePile = []; room.lastPlay = null; room.lastLeaderKey = null; room.passCount = 0;
+    room.freeDiscardForKey = null;
     room.playAgainVotes = []; room.requireThreeDiamond = !isRematch; room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {};
     room.hands = this.dealWithRareRem4(room.players);
     room.turnIdx = this.pickFirstStarterIdx(room, isRematch, opts.starterKey);
@@ -527,19 +533,41 @@ export class RemRoomDO {
       };
     });
     for (const p of room.players) {
-      this.emitToUser(p.key, "gameState", { roomCode: room.code, mode: room.mode, allowRematch: room.mode === "classic", started: room.started, myUserId: p.userId, turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline, preStartUntil: room.preStartUntil || 0, requireThreeDiamond: room.requireThreeDiamond, remActive: !!room.remActive, remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null, lastPlay: room.lastPlay, tablePile: room.tablePile || [], playersInfo, myHand: room.hands?.[p.key] || [] });
+      this.emitToUser(p.key, "gameState", { roomCode: room.code, mode: room.mode, allowRematch: room.mode === "classic", started: room.started, myUserId: p.userId, turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline, preStartUntil: room.preStartUntil || 0, requireThreeDiamond: room.requireThreeDiamond, freeDiscardForKey: room.freeDiscardForKey || null, remActive: !!room.remActive, remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null, lastPlay: room.lastPlay, tablePile: room.tablePile || [], playersInfo, myHand: room.hands?.[p.key] || [] });
     }
   }
 
   async applyPlay(room, player, picked) {
     if (room.preStartUntil && Date.now() < room.preStartUntil) return this.emitToUser(player.key, "gameError", "Tunggu jeda awal 30 detik selesai!");
-    const combo = this.classifyCombo(picked);
+    const isFreeDiscard = room.freeDiscardForKey === player.key;
+    const combo = isFreeDiscard
+      ? { type: "FREE_DISCARD", label: picked.length === 1 ? "Single Card" : "Buang Bebas", len: picked.length, top: -1, cards: [...picked].sort((a, b) => a.power - b.power) }
+      : this.classifyCombo(picked);
     if (!combo) return this.emitToUser(player.key, "gameError", "Kombinasi kartu tidak sah!");
     if (room.requireThreeDiamond && room.players.some((p) => (room.hands[p.key] || []).some((c) => c.id === "3♦")) && !picked.some((c) => c.id === "3♦")) return this.emitToUser(player.key, "gameError", "Ronde pertama harus menyertakan 3♦!");
     if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Kombinasi tidak bisa mengalahkan kartu di meja (Single harus kembang sama, kecuali 2)!");
+
     room.hands[player.key] = (room.hands[player.key] || []).filter((c) => !new Set(picked.map((x) => x.id)).has(c.id));
-    room.requireThreeDiamond = false; room.tablePile.push({ by: player.name, cards: combo.cards });
+    room.requireThreeDiamond = false;
+
     const isRemCard = combo.type === "SINGLE" && combo.rank === "2";
+    const isDiscardedRem = isFreeDiscard && picked.length === 1 && picked[0]?.rank === "2";
+
+    if (isDiscardedRem) {
+      room.tablePile.push({ by: player.name, label: "Single Card (Rem Dibawah 3)", cards: combo.cards });
+      room.freeDiscardForKey = null;
+      if (room.hands[player.key].length === 0) return this.finishMatch(room, player.key, "Kartu habis!");
+      room.lastPlay = { type: "SINGLE", label: "Single Card", len: 1, top: -1, suit: picked[0].suit, rank: "3", cards: combo.cards };
+      room.lastLeaderKey = player.key;
+      room.passCount = 0;
+      room.turnIdx = (room.turnIdx + 1) % room.players.length;
+      room.turnDeadline = Date.now() + 15000;
+      await this.persist(); await this.broadcastRoomState(room);
+      return;
+    }
+
+    room.freeDiscardForKey = null;
+    room.tablePile.push({ by: player.name, label: combo.label, cards: combo.cards });
     if (isRemCard) {
       for (const p of room.players) this.emitToUser(p.key, "soundEvent", { kind: "rem", by: player.name });
     }
@@ -559,14 +587,19 @@ export class RemRoomDO {
       room.turnIdx = leaderIdx >= 0 ? leaderIdx : (room.turnIdx + 1) % room.players.length;
       const freePlayer = room.players[room.turnIdx];
       room.lastPlay = null; room.lastLeaderKey = null; room.passCount = 0;
+      room.freeDiscardForKey = freePlayer?.key || null;
       if (room.remHolderKey !== freePlayer?.key) { room.remActive = false; room.remHolderKey = null; }
+      if (freePlayer) {
+        const notice = `kartu ${freePlayer.name} tidak ada yang balas, silahkan ${freePlayer.name} buang kartu apapun`;
+        for (const p of room.players) this.emitToUser(p.key, "freeDiscardNotice", notice);
+      }
     } else room.turnIdx = (room.turnIdx + 1) % room.players.length;
     room.turnDeadline = Date.now() + 15000;
     await this.persist(); await this.broadcastRoomState(room);
   }
 
   async finishMatch(room, winnerKey, reason) {
-    room.started = false; room.finished = true; room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {}; room.playAgainVotes = []; room.lastWinnerKey = winnerKey;
+    room.started = false; room.finished = true; room.remActive = false; room.remHolderKey = null; room.freeDiscardForKey = null; room.disconnectDeadlines = {}; room.playAgainVotes = []; room.lastWinnerKey = winnerKey;
     const ranked = [...room.players].sort((a, b) => a.key === winnerKey ? -1 : b.key === winnerKey ? 1 : (room.hands?.[a.key] || []).length - (room.hands?.[b.key] || []).length);
     const rankDeltas = [3, 1, 0, -1];
     const summary = ranked.map((p, idx) => {
