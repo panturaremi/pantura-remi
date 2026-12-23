@@ -1,10 +1,11 @@
-const SUITS = ["♦", "♣", "♥", "♠"];
-const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.23-yuki-bright-tiers-v18";
+const BUILD_VER = "pantura-remi-2026.12.23-full";
 const OTP_TTL_MS = 10 * 60 * 1000;
-const SECURITY_ALERT_COOLDOWN_MS = 15 * 60 * 1000;
+const SECURITY_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
 const DEFAULT_OTP_FROM = "otp@panturaremi.my.id";
 const DEFAULT_SECURITY_FROM = "security@panturaremi.my.id";
+
+const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
+const SUITS = ["♦", "♣", "♥", "♠"];
 
 const RANK_TIERS = [
   { name: "Beginner", min: 0, col: 0, row: 0, code: "BEG", color: "#34d399", bg: "#064e3b" },
@@ -18,8 +19,8 @@ const RANK_TIERS = [
   { name: "Ace Remi", min: 2500, col: 2, row: 2, code: "ACE", color: "#fde047", bg: "#713f12" },
 ];
 
-function getRankTierInfo(pts) {
-  const n = Math.max(0, Number(pts || 0));
+function getRankTierInfo(pts = 0) {
+  const n = Math.max(0, Number(pts) || 0);
   let cur = RANK_TIERS[0];
   let next = null;
   for (let i = 0; i < RANK_TIERS.length; i++) {
@@ -28,25 +29,12 @@ function getRankTierInfo(pts) {
       next = RANK_TIERS[i + 1] || null;
     }
   }
-  return {
-    name: cur.name,
-    col: cur.col,
-    row: cur.row,
-    min: cur.min,
-    color: cur.color,
-    bg: cur.bg,
-    glyph: cur.glyph,
-    nextName: next?.name || null,
-    nextMin: next?.min ?? null,
-    remainingToNext: next ? Math.max(0, next.min - n) : 0,
-    remainingToAce: Math.max(0, 2500 - n),
-    tiers: RANK_TIERS,
-  };
+  return { ...cur, nextMin: next ? next.min : null, tiers: RANK_TIERS };
 }
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
-  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents`;
 }
 
 const YUKI_HTML = `<!DOCTYPE html>
@@ -54,144 +42,60 @@ const YUKI_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Yuki Admin — panturaremi.my.id/yuki</title>
+  <title>Yuki Admin — Pantura Remi</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 20px; }
-    .wrap { max-width: 1140px; margin: 0 auto; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
-    h1 { margin: 0 0 6px; color: #38bdf8; }
-    p { margin: 0 0 12px; color: #94a3b8; font-size: 0.9rem; }
-    input, select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; margin-bottom: 8px; }
-    button { padding: 8px 12px; border: 0; border-radius: 8px; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: #38bdf8; color: #0f172a; }
-    .btn-ok { background: #22c55e; color: #052e16; }
-    .btn-warn { background: #f59e0b; color: #0f172a; }
-    .btn-del { background: #ef4444; color: #fff; }
-    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-    th, td { padding: 7px; border-bottom: 1px solid #334155; text-align: left; vertical-align: top; }
-    td input, td select { margin: 0 0 4px; padding: 5px; font-size: 0.78rem; }
-    #msg { position: fixed; top: 14px; right: 14px; padding: 10px 14px; border-radius: 10px; background: #22c55e; color: #052e16; font-weight: 700; display: none; z-index: 200; }
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+    .card { max-width: 980px; margin: 0 auto 16px; background: #1e293b; border-radius: 12px; padding: 16px; }
+    input, select, button { padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; margin: 4px 2px; }
+    button { background: #22c55e; color: #052e16; font-weight: 700; cursor: pointer; }
+    .danger { background: #ef4444; color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { border-bottom: 1px solid #334155; padding: 8px; text-align: left; }
+    #notice { position: fixed; top: 14px; right: 14px; background: #0ea5e9; color: #fff; padding: 10px 14px; border-radius: 8px; display: none; }
   </style>
 </head>
 <body>
-  <div id="msg"></div>
-  <div class="wrap">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-      <div><h1>YUKI ADMIN</h1><p>Kelola akun, durasi ban, &amp; kredensial • panturaremi.my.id/yuki</p></div>
-      <button class="btn-del" id="logoutBtn" style="display:none" onclick="logout()">Logout</button>
+  <div id="notice"></div>
+  <div class="card" id="loginCard">
+    <h2>Yuki Admin Login</h2>
+    <input id="admUser" placeholder="Username" />
+    <input id="admPass" type="password" placeholder="Password" />
+    <button onclick="loginAdmin()">Masuk</button>
+  </div>
+  <div class="card" id="dash" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h2>Dashboard Player</h2>
+      <button class="danger" id="logoutBtn" style="display:none;" onclick="logoutAdmin()">Logout</button>
     </div>
-    <div class="card" id="loginCard" style="max-width:400px;margin:28px auto;">
-      <h2 style="margin:0 0 12px;">Login Admin</h2>
-      <input id="u" placeholder="Username" autocomplete="username" />
-      <input id="p" type="password" placeholder="Password" autocomplete="current-password" />
-      <button class="btn-primary" style="width:100%" onclick="login()">Masuk</button>
-    </div>
-    <div id="dash" style="display:none;">
-      <div class="card">
-        <h2 style="margin:0 0 10px;">Ganti Username &amp; Password Admin</h2>
-        <div class="row">
-          <input id="nu" placeholder="Username baru (min 3)" />
-          <input id="np" type="password" placeholder="Password baru (min 4)" />
-          <button class="btn-ok" onclick="updateCreds()">Simpan Kredensial</button>
-        </div>
-      </div>
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h2 style="margin:0;">Daftar Akun Terdaftar</h2>
-          <button class="btn-primary" onclick="loadPlayers()">Refresh</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ID</th><th>Nickname / Email</th><th>Status</th><th>Rank / Kredit</th><th>W / L</th><th>Ban (Durasi &amp; Alasan)</th><th>Sandi Baru</th><th>Aksi</th></tr></thead>
-            <tbody id="tbody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+    <button onclick="loadPlayers()">Refresh</button>
+    <table><thead><tr><th>UserID</th><th>Nickname</th><th>Rank</th><th>Kredit</th><th>W/L</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="tbody"></tbody></table>
   </div>
   <script>
-    let token = sessionStorage.getItem("yuki_token") || "";
-    const notify = (t, err = false) => { const el = document.getElementById("msg"); el.style.background = err ? "#ef4444" : "#22c55e"; el.style.color = err ? "#fff" : "#052e16"; el.textContent = t; el.style.display = "block"; setTimeout(() => el.style.display = "none", 3200); };
-    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-    async function login() {
-      const r = await fetch("/api/admin/login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ username: u.value.trim(), password: p.value }) });
+    let token = localStorage.getItem("yuki_token") || "";
+    function notify(msg, err = false) {
+      const el = document.getElementById("notice");
+      el.textContent = msg; el.style.background = err ? "#ef4444" : "#16a34a"; el.style.display = "block";
+      setTimeout(() => el.style.display = "none", 3000);
+    }
+    async function loginAdmin() {
+      const r = await fetch("/api/admin/login", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ username: admUser.value, password: admPass.value }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) return notify(d.error || "Login gagal", true);
-      token = d.token; sessionStorage.setItem("yuki_token", token); nu.value = d.adminUsername || u.value.trim();
+      token = d.token; localStorage.setItem("yuki_token", token);
       loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block"; loadPlayers();
     }
-    function logout() { token = ""; sessionStorage.removeItem("yuki_token"); dash.style.display = "none"; logoutBtn.style.display = "none"; loginCard.style.display = "block"; }
-    async function updateCreds() {
-      const r = await fetch("/api/admin/credentials", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ username: nu.value.trim(), password: np.value }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) return notify(d.error || "Gagal update kredensial", true);
-      np.value = ""; notify("Kredensial admin diperbarui");
-    }
+    function logoutAdmin() { localStorage.removeItem("yuki_token"); location.reload(); }
     async function loadPlayers() {
-      const r = await fetch("/api/admin/players", { headers:{ Authorization:"Bearer "+token } });
-      if (r.status === 401) return logout();
-      const d = await r.json().catch(() => ({ players: [] }));
-      tbody.innerHTML = (d.players || []).map(x => {
-        const banLabel = x.ban ? (x.ban.permanent ? "BANNED (Permanen)" : "BANNED s/d " + new Date(x.ban.until).toLocaleString("id-ID")) : (x.online ? "Online" : "Offline");
-        return \`
-        <tr data-id="\${esc(x.userId)}" data-doc="\${esc(x.docId || x.userId)}" data-user="\${esc(x.username)}">
-          <td>\${esc(x.userId)}</td>
-          <td><input class="user" value="\${esc(x.username)}" /><div style="font-size:0.72rem;color:#94a3b8">\${esc(x.email || "-")}</div></td>
-          <td>\${esc(banLabel)}</td>
-          <td><input class="rank" type="number" value="\${x.rankPoints}" placeholder="Rank" /><input class="cred" type="number" value="\${x.creditScore}" placeholder="Kredit" /></td>
-          <td><input class="win" type="number" value="\${x.wins}" style="width:62px" /><input class="loss" type="number" value="\${x.losses}" style="width:62px" /></td>
-          <td>
-            <div style="display:flex;gap:4px;">
-              <input class="banVal" type="number" min="1" placeholder="Angka" style="width:64px" />
-              <select class="banUnit" style="width:82px">
-                <option value="minutes">Menit</option>
-                <option value="hours">Jam</option>
-                <option value="days">Hari</option>
-                <option value="permanent">Permanen</option>
-              </select>
-            </div>
-            <input class="banReason" placeholder="Alasan ban" value="\${esc(x.ban?.reason || "")}" />
-          </td>
-          <td><input class="pass" type="password" placeholder="Opsional" style="width:94px" /></td>
-          <td style="white-space:nowrap">
-            <button class="btn-ok" onclick="saveP('\${esc(x.userId)}')">Simpan</button>
-            <button class="btn-warn" onclick="applyBan('\${esc(x.userId)}')">Ban</button>
-            <button class="btn-primary" onclick="unban('\${esc(x.userId)}')">Unban</button>
-            <button class="btn-del" onclick="delP(this,'\${esc(x.userId)}','\${esc(x.username)}')">Hapus</button>
-          </td>
-        </tr>\`;
-      }).join("") || '<tr><td colspan="8">Kosong</td></tr>';
-    }
-    async function saveP(userId) {
-      const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
-      const r = await fetch("/api/admin/players/update", {
-        method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
-        body: JSON.stringify({ userId, docId: tr.dataset.doc, username: tr.querySelector(".user").value.trim(), rankPoints: Number(tr.querySelector(".rank").value || 0), creditScore: Number(tr.querySelector(".cred").value || 100), wins: Number(tr.querySelector(".win").value || 0), losses: Number(tr.querySelector(".loss").value || 0), newPassword: tr.querySelector(".pass").value })
-      });
-      if (!r.ok) return notify("Gagal simpan akun", true);
-      tr.querySelector(".pass").value = ""; notify("Akun tersimpan"); loadPlayers();
-    }
-    async function applyBan(userId) {
-      const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
-      const amount = Number(tr.querySelector(".banVal").value || 0);
-      const unit = tr.querySelector(".banUnit").value;
-      const reason = tr.querySelector(".banReason").value.trim() || "Pelanggaran aturan";
-      const r = await fetch("/api/admin/players/ban", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username: tr.dataset.user, amount, unit, reason }) });
+      const r = await fetch("/api/admin/players", { headers: { Authorization: "Bearer " + token } });
+      if (r.status === 401) return logoutAdmin();
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ok) return notify(d.error || "Gagal ban", true);
-      notify("Ban diterapkan"); loadPlayers();
+      tbody.innerHTML = (d.players || []).map(p => \`<tr data-doc="\${p.docId}">
+        <td>\${p.userId}</td><td>\${p.username}</td><td>\${p.rankPoints}</td><td>\${p.creditScore}</td>
+        <td>\${p.wins}/\${p.losses}</td><td>\${p.ban ? "BANNED" : (p.online ? "Online" : "Offline")}</td>
+        <td><button class="danger" onclick="delPlayer(this,'\${p.userId}','\${p.username}')">Hapus</button></td>
+      </tr>\`).join("");
     }
-    async function unban(userId) {
-      const tr = document.querySelector(\`tr[data-id="\${userId}"]\`);
-      const r = await fetch("/api/admin/players/unban", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, username: tr.dataset.user }) });
-      if (!r.ok) return notify("Gagal unban", true);
-      notify("Ban dicabut"); loadPlayers();
-    }
-    async function delP(btn, userId, username) {
+    async function delPlayer(btn, userId, username) {
       const tr = btn.closest("tr"); if (btn) btn.disabled = true;
       const r = await fetch("/api/admin/players/delete", { method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body: JSON.stringify({ userId, docId: tr.dataset.doc, username }) });
       const d = await r.json().catch(() => ({})); if (btn) btn.disabled = false;
@@ -455,7 +359,7 @@ export class RemRoomDO {
     if (!apiKey || !acc?.email) return { ok: false };
     const fromAddr = overrideSecFrom || this.env?.SECURITY_FROM_EMAIL || DEFAULT_SECURITY_FROM;
     const safeUrl = this.escapeHtml(logoutUrl);
-    const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;"><h2>Peringatan Keamanan Akun</h2><p>Ada percobaan masuk ke akun anda (IP: <b>${this.escapeHtml(clientIp)}</b>).</p><p>Nickname: <b>${this.escapeHtml(acc.username)}</b><br/>ID Akun: <b>${this.escapeHtml(acc.userId)}</b></p><p style="margin:20px 0;"><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#dc2626;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;">Logout Akun dari Semua Perangkat</a></p><div style="height:64px;"></div><p style="font-size:12px;color:#475569;">Alternatif jika tombol tidak berfungsi:<br/><a href="${safeUrl}">${safeUrl}</a></p></div>`;
+    const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;"><h2>Peringatan Keamanan Akun</h2><p>Ada percobaan masuk ke akun anda (IP: <b>${this.escapeHtml(clientIp)}</b>).</p><p>Nickname: <b>${this.escapeHtml(acc.username)}</b><br/>ID Akun: <b>${this.escapeHtml(acc.userId)}</b></p><p style="margin:20px 0;"><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#dc2626;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;">Logout Akun dari Semua Perangkat</a></p></div>`;
     const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ from: `Keamanan Pantura Remi <${fromAddr}>`, to: [acc.email], subject: `Peringatan Login: ${acc.username} (${acc.userId})`, html }) });
     return { ok: res.ok };
   }
@@ -570,7 +474,7 @@ export class RemRoomDO {
     }
     if (room?.remActive && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return true;
     if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") {
-      if (combo.rank === "2") return combo.top > lastPlay.top; // kartu 2 (Rem) bebas kembang apa saja
+      if (combo.rank === "2") return combo.top > lastPlay.top;
       return combo.suit === lastPlay.suit && combo.top > lastPlay.top;
     }
     if (lastPlay.type === "STRAIGHT_FLUSH") return combo.type === "STRAIGHT_FLUSH" && combo.len === lastPlay.len && combo.top > lastPlay.top;
@@ -604,7 +508,13 @@ export class RemRoomDO {
     const playersInfo = room.players.map((p, idx) => {
       const acc = all.find((x) => x.userId === p.userId);
       const pts = acc?.rankPoints ?? 0;
-      return { userId: p.userId, name: p.name, rankPoints: pts, tierInfo: getRankTierInfo(pts), cardCount: (room.hands?.[p.key] || []).length, isTurn: idx === room.turnIdx };
+      const wins = acc?.wins ?? 0;
+      const losses = acc?.losses ?? 0;
+      return {
+        userId: p.userId, name: p.name, rankPoints: pts, tierInfo: getRankTierInfo(pts),
+        creditScore: acc?.creditScore ?? 100, wins, losses,
+        cardCount: (room.hands?.[p.key] || []).length, isTurn: idx === room.turnIdx,
+      };
     });
     for (const p of room.players) {
       this.emitToUser(p.key, "gameState", { roomCode: room.code, mode: room.mode, allowRematch: room.mode === "classic", started: room.started, myUserId: p.userId, turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline, preStartUntil: room.preStartUntil || 0, requireThreeDiamond: room.requireThreeDiamond, remActive: !!room.remActive, remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null, lastPlay: room.lastPlay, tablePile: room.tablePile || [], playersInfo, myHand: room.hands?.[p.key] || [] });
@@ -616,7 +526,7 @@ export class RemRoomDO {
     const combo = this.classifyCombo(picked);
     if (!combo) return this.emitToUser(player.key, "gameError", "Kombinasi kartu tidak sah!");
     if (room.requireThreeDiamond && room.players.some((p) => (room.hands[p.key] || []).some((c) => c.id === "3♦")) && !picked.some((c) => c.id === "3♦")) return this.emitToUser(player.key, "gameError", "Ronde pertama harus menyertakan 3♦!");
-    if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Kombinasi tidak bisa mengalahkan kartu di meja!");
+    if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Kombinasi tidak bisa mengalahkan kartu di meja (Single harus kembang sama, kecuali 2)!");
     room.hands[player.key] = (room.hands[player.key] || []).filter((c) => !new Set(picked.map((x) => x.id)).has(c.id));
     room.requireThreeDiamond = false; room.tablePile.push({ by: player.name, cards: combo.cards });
     if (room.remActive && room.remHolderKey === player.key) { room.remActive = false; room.remHolderKey = null; }
@@ -911,8 +821,7 @@ export class RemRoomDO {
         const doc = players.find((x) => x.userId === sess.userId);
         if (!doc) return;
         if (players.some((x) => x.userId !== sess.userId && this.norm(x.username) === nk)) return this.sendSocket(ws, { event: "gameError", data: "Nickname sudah dipakai." });
-        const newHash = await this.sha256(`${nk}:${String(data?.password || "")}`);
-        await this.fsPatchPlayer(doc.docId || doc.userId, { username: { stringValue: nu }, ...(data?.password ? { passHash: { stringValue: newHash } } : {}) }, data?.password ? ["username", "passHash"] : ["username"]);
+        await this.fsPatchPlayer(doc.docId || doc.userId, { username: { stringValue: nu } }, ["username"]);
         const oldKey = meta.key;
         this.sessions.delete(oldKey); meta.key = nk; meta.username = nu;
         sess.username = nu; this.sessions.set(nk, sess);
