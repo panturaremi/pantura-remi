@@ -49,9 +49,10 @@
     .players-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .p-chip { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; background: #0f172a; border: 1px solid #334155; font-size: 0.85rem; color: #f8fafc; }
     .p-chip.turn { border-color: #facc15; box-shadow: 0 0 0 1px #facc15; }
-    .table-area { min-height: 165px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: space-between; }
-    .table-status { font-size: 0.92rem; font-weight: 700; color: #e2e8f0; margin-bottom: 10px; }
-    .cards-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 6px 4px; }
+    .table-area { min-height: 175px; background: rgba(6,78,59,0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; padding: 16px; margin-bottom: 14px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; }
+    .table-combo-label { font-size: 0.92rem; font-weight: 800; color: #fde047; min-height: 20px; }
+    .table-owner-label { font-size: 0.88rem; font-weight: 700; color: #e2e8f0; min-height: 20px; }
+    .cards-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; padding: 4px; }
     .fan-hand { display: flex; flex-wrap: nowrap; justify-content: center; align-items: flex-end; overflow-x: auto; padding: 20px 10px 8px; min-height: 118px; }
     .fan-hand .card-btn { margin-left: -18px; position: relative; transition: transform 0.14s ease; flex-shrink: 0; }
     .fan-hand .card-btn:first-child { margin-left: 0; }
@@ -59,13 +60,12 @@
     .mobile-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; max-width: 440px; }
     .mobile-slot { width: 100%; aspect-ratio: 58 / 84; border-radius: 8px; border: 1px dashed rgba(255,255,255,0.16); background: rgba(15,23,42,0.32); display: flex; align-items: center; justify-content: center; }
     .mobile-slot .card-btn { width: 100%; height: 100%; padding: 4px; font-size: 0.72rem; }
-    .card-btn { width: 58px; height: 84px; border-radius: 10px; background: #fff; color: #0f172a; border: 2px solid #cbd5e1; display: flex; flex-direction: column; justify-content: space-between; padding: 6px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,0.28); }
+    .card-btn { width: 58px; height: 84px; border-radius: 10px; background: #fff; color: #0f172a; border: 2px solid #cbd5e1; display: flex; flex-direction: column; justify-content: space-between; padding: 6px; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,0.28); user-select: none; touch-action: none; }
     .card-btn.red { color: #dc2626; }
     .card-btn.selected { border-color: #facc15; box-shadow: 0 8px 18px rgba(250,204,21,0.45); z-index: 5; }
-    .edit-arrows { display: none; gap: 4px; justify-content: center; margin-top: 4px; }
-    .edit-mode .edit-arrows { display: flex; }
-    .edit-arrows button { padding: 2px 6px; font-size: 0.72rem; border-radius: 6px; }
-    .result-banner { margin-top: 12px; padding: 16px; border-radius: 14px; border: 2px solid #facc15; background: rgba(15,23,42,0.95); text-align: center; }
+    .edit-mode .card-btn { cursor: grab; border-style: dashed; border-color: #38bdf8; }
+    .edit-mode .card-btn.dragging { opacity: 0.55; cursor: grabbing; }
+    .result-banner { margin-bottom: 14px; padding: 16px; border-radius: 14px; border: 2px solid #facc15; background: rgba(15,23,42,0.95); text-align: center; }
     .result-banner.win { border-color: #22c55e; }
     .result-banner.lose { border-color: #ef4444; }
 
@@ -204,18 +204,19 @@
     </div>
 
     <div class="panel" id="gamePanel" style="display:none;">
+      <div id="matchResultBox"></div>
       <div class="room-head">
         <b id="turnInfo" style="font-size:1rem;">Giliran</b>
         <button class="btn-red" onclick="sendWs('surrenderAndLeave'); backToMainMenu();">Menyerah</button>
       </div>
       <div class="players-bar" id="playersBar"></div>
       <div class="table-area">
-        <div class="table-status" id="tableStatus">Meja bebas</div>
+        <div class="table-combo-label" id="tableComboLabel"></div>
         <div class="cards-row" id="tableCards"></div>
+        <div class="table-owner-label" id="tableOwnerLabel"></div>
       </div>
       <div class="fan-hand" id="myHand"></div>
       <div class="mobile-hand" id="myHandMobile"></div>
-      <div id="matchResultBox"></div>
       <div id="gameControls" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px;">
         <button class="btn-slate" id="btnEditCards" onclick="toggleEditHand()">Edit Kartu</button>
         <button class="btn-green" id="btnPlayCards" onclick="playSelected()">Banting Kartu</button>
@@ -353,7 +354,7 @@
     const AUTH_KEY = "pantura_remi_saved_auth_v1";
 
     let ws = null, profile = null, gameState = null, manualLogout = false, pendingAuth = null;
-    let editHandMode = false, customHandOrder = [], lastHandSignature = "";
+    let editHandMode = false, customHandOrder = [], lastHandSignature = "", draggedCardId = null;
     let resultTimer = null, resultCountdown = 0;
     let tiersData = [
       { name: "Beginner", min: 0, code: "BEG", color: "#34d399", bg: "#064e3b" },
@@ -511,26 +512,29 @@
     function clearResultTimer() { if (resultTimer) { clearInterval(resultTimer); resultTimer = null; } }
     function backToMainMenu() {
       clearResultTimer();
-      gameState = null; selectedIds.clear(); editHandMode = false; customHandOrder = []; lastHandSignature = "";
+      gameState = null; selectedIds.clear(); editHandMode = false; customHandOrder = []; lastHandSignature = ""; draggedCardId = null;
+      btnEditCards.textContent = "Edit Kartu";
       matchResultBox.innerHTML = "";
       gameControls.style.display = "flex";
       gamePanel.style.display = "none"; lobbyPanel.style.display = "block";
+      if (profile) topActions.style.display = "flex";
     }
 
     function toggleEditHand() {
       editHandMode = !editHandMode;
       selectedIds.clear();
+      draggedCardId = null;
       btnEditCards.textContent = editHandMode ? "Selesai Edit" : "Edit Kartu";
       renderGame();
     }
-    function moveCardOrder(cardId, delta) {
-      const idx = customHandOrder.indexOf(cardId);
-      if (idx < 0) return;
-      const target = idx + delta;
-      if (target < 0 || target >= customHandOrder.length) return;
+    function reorderCardToTarget(fromId, toId) {
+      if (!fromId || !toId || fromId === toId) return;
+      const fromIdx = customHandOrder.indexOf(fromId);
+      const toIdx = customHandOrder.indexOf(toId);
+      if (fromIdx < 0 || toIdx < 0) return;
       const copy = [...customHandOrder];
-      const [item] = copy.splice(idx, 1);
-      copy.splice(target, 0, item);
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
       customHandOrder = copy;
       renderGame();
     }
@@ -613,7 +617,59 @@
       return customHandOrder.map(id => byId.get(id)).filter(Boolean);
     }
 
+    function attachCardInteractions(btn, cardId, extraStyle = "") {
+      btn.dataset.cardId = cardId;
+      if (!editHandMode) {
+        btn.style.transform = extraStyle;
+        btn.onclick = () => {
+          if (selectedIds.has(cardId)) selectedIds.delete(cardId);
+          else selectedIds.add(cardId);
+          renderGame();
+        };
+        return;
+      }
+      btn.draggable = true;
+      btn.style.transform = "";
+      btn.ondragstart = (e) => {
+        draggedCardId = cardId;
+        btn.classList.add("dragging");
+        try { e.dataTransfer.setData("text/plain", cardId); } catch {}
+      };
+      btn.ondragover = (e) => { e.preventDefault(); };
+      btn.ondrop = (e) => {
+        e.preventDefault();
+        let srcId = draggedCardId;
+        try { srcId = srcId || e.dataTransfer.getData("text/plain"); } catch {}
+        reorderCardToTarget(srcId, cardId);
+        draggedCardId = null;
+      };
+      btn.ondragend = () => { draggedCardId = null; btn.classList.remove("dragging"); };
+      btn.onpointerdown = (e) => {
+        if (e.pointerType === "mouse") return;
+        draggedCardId = cardId;
+        btn.classList.add("dragging");
+        const moveHandler = (ev) => {
+          const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.("[data-card-id]");
+          const targetId = target?.dataset?.cardId;
+          if (targetId && targetId !== draggedCardId) {
+            reorderCardToTarget(draggedCardId, targetId);
+          }
+        };
+        const upHandler = () => {
+          btn.classList.remove("dragging");
+          draggedCardId = null;
+          window.removeEventListener("pointermove", moveHandler);
+          window.removeEventListener("pointerup", upHandler);
+          window.removeEventListener("pointercancel", upHandler);
+        };
+        window.addEventListener("pointermove", moveHandler);
+        window.addEventListener("pointerup", upHandler);
+        window.addEventListener("pointercancel", upHandler);
+      };
+    }
+
     function renderGame() {
+      topActions.style.display = "none";
       const now = Date.now();
       const isPreStart = !!(gameState.preStartUntil && now < gameState.preStartUntil);
       const isMyTurn = gameState.turnUserId === profile?.userId;
@@ -631,10 +687,9 @@
       ).join("");
 
       const top = (gameState.tablePile || []).slice(-1)[0];
-      const isSingle = top?.cards?.length === 1;
-      tableStatus.textContent = top
-        ? (isSingle ? `${top.by} - Single` : `Terakhir: ${top.by}`)
-        : "Meja bebas";
+      const comboLabel = top?.label || (top?.cards?.length === 1 ? "Single Card" : "");
+      tableComboLabel.textContent = top ? comboLabel : "";
+      tableOwnerLabel.textContent = top ? top.by : "";
       tableCards.innerHTML = (top?.cards || []).map(c =>
         `<div class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""}"><span>${c.rank}${c.suit}</span><span>${c.suit}</span></div>`
       ).join("");
@@ -642,25 +697,47 @@
       const hand = getOrderedHand(gameState.myHand || []);
       const mid = (hand.length - 1) / 2;
       myHand.className = `fan-hand ${editHandMode ? "edit-mode" : ""}`;
-      myHand.innerHTML = hand.map((c, i) => {
+      myHand.innerHTML = "";
+      hand.forEach((c, i) => {
         const rot = (i - mid) * 2.2;
         const arch = Math.abs(i - mid) * 1.4;
         const sel = selectedIds.has(c.id);
         const tf = sel ? "translateY(-18px) scale(1.04)" : `translateY(${arch}px) rotate(${rot}deg)`;
-        const onClick = editHandMode ? "" : `onclick="selectedIds.has('${c.id}')?selectedIds.delete('${c.id}'):selectedIds.add('${c.id}');renderGame();"`;
-        return `<div style="display:inline-flex;flex-direction:column;align-items:center;"><button type="button" class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""} ${sel ? "selected" : ""}" style="transform:${tf}" ${onClick}><span>${c.rank}${c.suit}</span><span>${c.suit}</span></button><div class="edit-arrows"><button type="button" class="btn-slate" onclick="moveCardOrder('${c.id}',-1)">◀</button><button type="button" class="btn-slate" onclick="moveCardOrder('${c.id}',1)">▶</button></div></div>`;
-      }).join("");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""} ${sel ? "selected" : ""}`;
+        btn.innerHTML = `<span>${c.rank}${c.suit}</span><span>${c.suit}</span>`;
+        attachCardInteractions(btn, c.id, tf);
+        myHand.appendChild(btn);
+      });
 
       const topRow = Array.from({ length: 7 }, (_, i) => hand[i] || null);
       const botRow = Array.from({ length: 6 }, (_, i) => hand[7 + i] || null);
-      const renderSlot = (c) => {
-        if (!c) return `<div class="mobile-slot"></div>`;
-        const sel = selectedIds.has(c.id);
-        const onClick = editHandMode ? "" : `onclick="selectedIds.has('${c.id}')?selectedIds.delete('${c.id}'):selectedIds.add('${c.id}');renderGame();"`;
-        return `<div class="mobile-slot" style="border:0;background:transparent;flex-direction:column;"><button type="button" class="card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""} ${sel ? "selected" : ""}" ${onClick}><span>${c.rank}${c.suit}</span><span>${c.suit}</span></button><div class="edit-arrows"><button type="button" class="btn-slate" onclick="moveCardOrder('${c.id}',-1)">◀</button><button type="button" class="btn-slate" onclick="moveCardOrder('${c.id}',1)">▶</button></div></div>`;
+      const buildRowEl = (items, maxW, cols) => {
+        const row = document.createElement("div");
+        row.className = "mobile-row";
+        row.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+        row.style.maxWidth = `${maxW}px`;
+        items.forEach((c) => {
+          const slot = document.createElement("div");
+          slot.className = "mobile-slot";
+          if (!c) { row.appendChild(slot); return; }
+          slot.style.border = "0"; slot.style.background = "transparent";
+          const sel = selectedIds.has(c.id);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `card-btn ${["♥", "♦"].includes(c.suit) ? "red" : ""} ${sel ? "selected" : ""}`;
+          btn.innerHTML = `<span>${c.rank}${c.suit}</span><span>${c.suit}</span>`;
+          attachCardInteractions(btn, c.id, "");
+          slot.appendChild(btn);
+          row.appendChild(slot);
+        });
+        return row;
       };
       myHandMobile.className = `mobile-hand ${editHandMode ? "edit-mode" : ""}`;
-      myHandMobile.innerHTML = `<div class="mobile-row">${topRow.map(renderSlot).join("")}</div><div class="mobile-row" style="grid-template-columns:repeat(6,minmax(0,1fr));max-width:380px;">${botRow.map(renderSlot).join("")}</div>`;
+      myHandMobile.innerHTML = "";
+      myHandMobile.appendChild(buildRowEl(topRow, 440, 7));
+      myHandMobile.appendChild(buildRowEl(botRow, 380, 6));
     }
 
     setInterval(() => {
@@ -723,7 +800,8 @@
           if (pendingAuth?.email && pendingAuth?.password) saveAuth(pendingAuth.email, pendingAuth.password);
           pendingAuth = null;
           if (Array.isArray(profile.tierInfo?.tiers)) tiersData = profile.tierInfo.tiers;
-          authOverlay.style.display = "none"; appMain.style.display = "block"; topActions.style.display = "flex";
+          authOverlay.style.display = "none"; appMain.style.display = "block";
+          if (gamePanel.style.display === "none") topActions.style.display = "flex";
           updateTopBadges();
         } else if (event === "profileStatsSync") {
           profile.rankPoints = data.rankPoints; profile.tierInfo = data.tierInfo; profile.creditScore = data.creditScore;
@@ -738,6 +816,7 @@
           showToast(`Akun dibanned: ${data?.reason || "Pelanggaran aturan"}`, true);
           location.reload();
         } else if (event === "queueProgress") matchCountText.textContent = `${data.current} / ${data.target} pemain masuk`;
+        else if (event === "freeDiscardNotice") showToast(data, false);
         else if (event === "soundEvent") {
           if (data?.kind === "lewat") playSoundEffect("lewat", "Lewat");
           else if (data?.kind === "rem") playSoundEffect("rem", "Rem");
