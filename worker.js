@@ -1,6 +1,6 @@
 const SUITS = ["♦", "♣", "♥", "♠"];
 const RANKS = ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2"];
-const BUILD_VER = "2026.12.22-env-cache-v5";
+const BUILD_VER = "2026.12.23-rem4-fh-v6";
 
 function firestoreBase(env) {
   const projectId = env?.FIREBASE_PROJECT_ID || "pantura-remi";
@@ -140,15 +140,13 @@ const YUKI_HTML = `<!DOCTYPE html>
       const docId = tr?.dataset.doc || userId;
       if (btn) btn.disabled = true;
       const r = await fetch("/api/admin/players/delete", {
-        method:"POST",
-        headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
+        method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer "+token},
         body: JSON.stringify({ userId, docId, username })
       });
       const d = await r.json().catch(() => ({}));
       if (btn) btn.disabled = false;
       if (!r.ok || !d.ok) return notify(d.error || "Gagal hapus akun", true);
-      notify("Akun dihapus");
-      loadPlayers();
+      notify("Akun dihapus"); loadPlayers();
     }
     if (token) { loginCard.style.display = "none"; dash.style.display = "block"; logoutBtn.style.display = "inline-block"; loadPlayers(); }
   </script>
@@ -223,10 +221,7 @@ export class RemRoomDO {
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  invalidatePlayersCache() {
-    this.playersCache = null;
-    this.playersCacheAt = 0;
-  }
+  invalidatePlayersCache() { this.playersCache = null; this.playersCacheAt = 0; }
 
   async ensureLoaded() {
     if (this.loaded) return;
@@ -281,6 +276,9 @@ export class RemRoomDO {
   async scheduleNextAlarm() {
     let nextTs = null;
     for (const room of this.rooms.values()) {
+      if (room.started && room.preStartUntil && Date.now() < room.preStartUntil) {
+        nextTs = nextTs === null ? room.preStartUntil : Math.min(nextTs, room.preStartUntil);
+      }
       if (room.started && room.turnDeadline) nextTs = nextTs === null ? room.turnDeadline : Math.min(nextTs, room.turnDeadline);
       if (room.disconnectDeadlines) {
         for (const ts of Object.values(room.disconnectDeadlines)) nextTs = nextTs === null ? ts : Math.min(nextTs, ts);
@@ -311,18 +309,25 @@ export class RemRoomDO {
         if (!this.rooms.has(code)) continue;
       }
 
+      if (room.preStartUntil && now < room.preStartUntil) continue;
+      if (room.preStartUntil && now >= room.preStartUntil) {
+        room.preStartUntil = 0;
+        room.turnDeadline = now + 15000;
+        this.broadcastRoomState(room);
+      }
+
       if (room.turnDeadline && now >= room.turnDeadline) {
         const active = room.players[room.turnIdx];
         if (!active) continue;
         const isRemTurn = !!(room.remActive && room.remHolderKey === active.key);
         if (room.lastPlay && !room.requireThreeDiamond && !isRemTurn) {
-          await this.applyPass(room, active, true);
+          await this.applyPass(room, active);
         } else {
           const hand = room.hands[active.key] || [];
           const picked = room.requireThreeDiamond
             ? [hand.find((c) => c.id === "3♦") || hand[0]].filter(Boolean)
             : [hand[0]].filter(Boolean);
-          if (picked.length) await this.applyPlay(room, active, picked, true);
+          if (picked.length) await this.applyPlay(room, active, picked);
         }
       }
     }
@@ -341,7 +346,7 @@ export class RemRoomDO {
     }
     const summary = room.players.map((p) => ({
       userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length,
-      highestCard: "-", deltaText: p.key === culpritKey ? "Kalah (-5 Kredit)" : "Tidak Sah (0)", isWin: false,
+      deltaText: p.key === culpritKey ? "Kalah (-5 Kredit)" : "Tidak Sah (0)", isWin: false,
     }));
     for (const p of room.players) {
       const s = this.sessions.get(p.key);
@@ -356,9 +361,7 @@ export class RemRoomDO {
 
   async fsGetPlayers(forceRefresh = false) {
     const now = Date.now();
-    if (!forceRefresh && this.playersCache && now - this.playersCacheAt < 5000) {
-      return this.playersCache;
-    }
+    if (!forceRefresh && this.playersCache && now - this.playersCacheAt < 5000) return this.playersCache;
     const res = await fetch(`${firestoreBase(this.env)}/players?pageSize=200`);
     const data = await res.json().catch(() => ({}));
     const list = (data.documents || []).map((doc) => {
@@ -415,24 +418,18 @@ export class RemRoomDO {
     const players = await this.fsGetPlayers(true);
     const targetKey = this.norm(username);
     const targets = new Set();
-
     if (docId) targets.add(String(docId));
     if (userId) targets.add(String(userId));
     for (const p of players) {
-      if ((userId && p.userId === String(userId)) || (targetKey && this.norm(p.username) === targetKey)) {
-        targets.add(p.docId);
-      }
+      if ((userId && p.userId === String(userId)) || (targetKey && this.norm(p.username) === targetKey)) targets.add(p.docId);
     }
-
     if (targets.size === 0) return { ok: false, error: "Akun tidak ditemukan" };
-
     let deletedAny = false;
     let lastError = "Gagal menghapus dokumen";
     for (const id of targets) {
       const res = await fetch(`${firestoreBase(this.env)}/players/${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (res.ok) {
-        deletedAny = true;
-      } else if (res.status !== 404) {
+      if (res.ok) deletedAny = true;
+      else if (res.status !== 404) {
         const body = await res.text().catch(() => "");
         lastError = `DELETE ${res.status}: ${body || "ditolak"}`;
       }
@@ -552,7 +549,6 @@ export class RemRoomDO {
       const { userId = "", docId = "", username = "" } = await request.json().catch(() => ({}));
       const delRes = await this.fsDeletePlayerDocs({ userId, docId, username });
       if (!delRes.ok) return Response.json(delRes, { status: 500, headers: cors });
-
       const k = this.norm(username);
       if (k) {
         this.queue.delete(k);
@@ -617,6 +613,36 @@ export class RemRoomDO {
     return deck;
   }
 
+  // Chance sangat kecil (~0.2%) untuk memaksa 1 pemain mendapat 4 kartu 2 (REM 4)
+  dealWithRareRem4(players) {
+    const deck = this.buildDeck();
+    const hands = {};
+    players.forEach((p) => { hands[p.key] = deck.splice(0, 13).sort((a, b) => a.power - b.power); });
+
+    if (Math.random() < 0.002) {
+      const lucky = players[Math.floor(Math.random() * players.length)];
+      const twos = [
+        { id: "2♦", rank: "2", suit: "♦", power: 48 },
+        { id: "2♣", rank: "2", suit: "♣", power: 49 },
+        { id: "2♥", rank: "2", suit: "♥", power: 50 },
+        { id: "2♠", rank: "2", suit: "♠", power: 51 },
+      ];
+      const twoIds = new Set(twos.map((c) => c.id));
+      const pool = [];
+      for (const p of players) {
+        hands[p.key] = hands[p.key].filter((c) => !twoIds.has(c.id));
+        if (p.key !== lucky.key) pool.push(...hands[p.key]);
+      }
+      for (const p of players) {
+        if (p.key === lucky.key) continue;
+        while (hands[p.key].length < 13 && pool.length) hands[p.key].push(pool.pop());
+        hands[p.key].sort((a, b) => a.power - b.power);
+      }
+      hands[lucky.key] = [...hands[lucky.key].slice(0, 9), ...twos].sort((a, b) => a.power - b.power);
+    }
+    return hands;
+  }
+
   classifyCombo(cards) {
     if (!cards.length) return null;
     const sorted = [...cards].sort((a, b) => a.power - b.power);
@@ -624,6 +650,25 @@ export class RemRoomDO {
     if (sorted.length === 2 && sorted[0].rank === sorted[1].rank) return { type: "PAIR", len: 2, top: sorted[1].power, cards: sorted };
     if (sorted.length === 3 && sorted[0].rank === sorted[1].rank && sorted[1].rank === sorted[2].rank) return { type: "TRIPLE", len: 3, top: sorted[2].power, cards: sorted };
     if (sorted.length === 4 && sorted[0].rank === sorted[1].rank && sorted[2].rank === sorted[3].rank && sorted[0].rank === sorted[3].rank) return { type: "FOUR", len: 4, top: sorted[3].power, cards: sorted };
+
+    // Full House: 5 kartu (3 tris + 2 pair)
+    if (sorted.length === 5) {
+      const counts = new Map();
+      for (const c of sorted) counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
+      if (counts.size === 2) {
+        let tripleRank = null;
+        let hasPair = false;
+        for (const [rk, cnt] of counts.entries()) {
+          if (cnt === 3) tripleRank = rk;
+          if (cnt === 2) hasPair = true;
+        }
+        if (tripleRank && hasPair) {
+          const tripleTop = Math.max(...sorted.filter((c) => c.rank === tripleRank).map((c) => c.power));
+          return { type: "FULL_HOUSE", len: 5, top: tripleTop, cards: sorted };
+        }
+      }
+    }
+
     if (sorted.length >= 3 && sorted.every((c) => c.rank !== "2")) {
       const rIdx = sorted.map((c) => RANKS.indexOf(c.rank));
       const isSeq = rIdx.every((v, i) => i === 0 || v === rIdx[i - 1] + 1);
@@ -637,39 +682,52 @@ export class RemRoomDO {
 
   canBeat(combo, lastPlay, room) {
     if (room?.remActive && room.remHolderKey === room.players[room.turnIdx]?.key) {
-      return ["SINGLE", "TRIPLE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
+      return ["SINGLE", "PAIR", "TRIPLE", "FULL_HOUSE", "STRAIGHT", "STRAIGHT_FLUSH", "FOUR"].includes(combo.type);
     }
     if (!lastPlay) return true;
+    // REM bebas kembang: kartu 2 jenis kembang apa pun bisa melawan SINGLE 2
+    if (lastPlay.type === "SINGLE" && RANKS[Math.floor(lastPlay.top / 4)] === "2") {
+      if (combo.type === "SINGLE" && combo.rank === "2") return true;
+      if (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5)) return true;
+      return false;
+    }
     if (room?.remActive && (combo.type === "FOUR" || (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5))) return true;
-    if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") return combo.suit === lastPlay.suit && combo.top > lastPlay.top;
+    if (combo.type === "SINGLE" && lastPlay.type === "SINGLE") return combo.top > lastPlay.top;
     if (lastPlay.type === "STRAIGHT_FLUSH") return combo.type === "STRAIGHT_FLUSH" && combo.len === lastPlay.len && combo.top > lastPlay.top;
     if (lastPlay.type === "STRAIGHT") {
       if (combo.type === "STRAIGHT_FLUSH" && combo.len >= lastPlay.len) return true;
       return combo.type === "STRAIGHT" && combo.len === lastPlay.len && combo.top > lastPlay.top;
     }
-    if (combo.type === "FOUR" && lastPlay.type === "SINGLE" && RANKS[Math.floor(lastPlay.top / 4)] === "2") return true;
     return combo.type === lastPlay.type && combo.len === lastPlay.len && combo.top > lastPlay.top;
   }
 
   startRoomGame(room, opts = {}) {
-    const deck = this.buildDeck();
     const isRematch = !!opts.isRematch;
-    room.started = true; room.finished = false; room.hands = {}; room.tablePile = []; room.lastPlay = null; room.passCount = 0;
+    room.started = true; room.finished = false; room.tablePile = []; room.lastPlay = null; room.passCount = 0;
     room.playAgainVotes = []; room.requireThreeDiamond = !isRematch;
     room.remActive = false; room.remHolderKey = null; room.disconnectDeadlines = {};
+    room.hands = this.dealWithRareRem4(room.players);
+
+    // Cek REM 4 (memegang 4 kartu 2) -> langsung menang, 3 pemain lain kalah
+    const rem4Owner = room.players.find((p) => (room.hands[p.key] || []).filter((c) => c.rank === "2").length === 4);
+    if (rem4Owner) {
+      room.preStartUntil = 0;
+      this.broadcastRoomState(room);
+      this.state.waitUntil(this.finishMatch(room, rem4Owner.key, "REM 4! Memegang 4 kartu 2, langsung menang!", false, null, true));
+      return;
+    }
 
     let starterIdx = 0;
     room.players.forEach((p, idx) => {
-      const hand = deck.splice(0, 13).sort((a, b) => a.power - b.power);
-      room.hands[p.key] = hand;
-      if (!isRematch && hand.some((c) => c.id === "3♦")) starterIdx = idx;
+      if (!isRematch && (room.hands[p.key] || []).some((c) => c.id === "3♦")) starterIdx = idx;
     });
     if (isRematch && opts.starterKey) {
       const found = room.players.findIndex((p) => p.key === opts.starterKey);
       if (found >= 0) starterIdx = found;
     }
     room.turnIdx = starterIdx;
-    room.turnDeadline = Date.now() + 15000;
+    room.preStartUntil = Date.now() + 30000;
+    room.turnDeadline = room.preStartUntil + 15000;
     this.broadcastRoomState(room);
   }
 
@@ -679,7 +737,7 @@ export class RemRoomDO {
     for (const p of room.players) {
       this.emitToUser(p.key, "gameState", {
         roomCode: room.code, isRank: room.isRank, started: room.started, myUserId: p.userId,
-        turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline,
+        turnUserId: active?.userId, turnName: active?.name, turnDeadline: room.turnDeadline, preStartUntil: room.preStartUntil || 0,
         requireThreeDiamond: room.requireThreeDiamond, remActive: !!room.remActive,
         remHolderUserId: room.players.find((x) => x.key === room.remHolderKey)?.userId || null,
         lastPlay: room.lastPlay, tablePile: room.tablePile || [],
@@ -697,10 +755,11 @@ export class RemRoomDO {
   broadcastQueue() { this.emitToAll("rankQueueUpdate", { count: this.queue.size }); }
 
   async applyPlay(room, player, picked) {
+    if (room.preStartUntil && Date.now() < room.preStartUntil) return this.emitToUser(player.key, "gameError", "Tunggu jeda awal 30 detik selesai!");
     const combo = this.classifyCombo(picked);
     if (!combo) return this.emitToUser(player.key, "gameError", "Kombinasi kartu tidak sah!");
     if (room.requireThreeDiamond && !picked.some((c) => c.id === "3♦")) return this.emitToUser(player.key, "gameError", "Ronde pertama harus menyertakan 3♦!");
-    if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Harus kembang yang sama / lebih tinggi!");
+    if (!this.canBeat(combo, room.lastPlay, room)) return this.emitToUser(player.key, "gameError", "Kombinasi tidak bisa mengalahkan kartu di meja!");
 
     const hand = room.hands[player.key] || [];
     const ids = new Set(picked.map((c) => c.id));
@@ -741,25 +800,40 @@ export class RemRoomDO {
     this.broadcastRoomState(room);
   }
 
-  async finishMatch(room, winnerKey, reason, isBom = false, bombedHolderKey = null) {
+  async finishMatch(room, winnerKey, reason, isBom = false, bombedHolderKey = null, isRem4 = false) {
     room.started = false; room.finished = true; room.disconnectDeadlines = {}; room.playAgainVotes = [];
     room.lastWinnerKey = winnerKey;
-    const summary = room.players.map((p) => ({
-      userId: p.userId, name: p.name, remaining: (room.hands?.[p.key] || []).length,
-      highestCard: "-", deltaText: p.key === winnerKey ? "+3 Rank" : "-1 Rank", isWin: p.key === winnerKey,
+
+    const ranked = [...room.players].sort((a, b) => {
+      if (a.key === winnerKey) return -1;
+      if (b.key === winnerKey) return 1;
+      return (room.hands?.[a.key] || []).length - (room.hands?.[b.key] || []).length;
+    });
+
+    const summary = ranked.map((p, idx) => ({
+      userId: p.userId,
+      name: p.name,
+      remaining: (room.hands?.[p.key] || []).length,
+      deltaText: idx === 0 ? "+3 Rank (Juara 1)" : `-1 Rank (#${idx + 1})`,
+      isWin: idx === 0,
     }));
+
     const all = await this.fsGetPlayers();
     for (const s of summary) {
       const doc = all.find((x) => x.userId === s.userId);
       if (doc) {
         const nextRank = room.isRank ? Math.max(0, doc.rankPoints + (s.isWin ? 3 : -1)) : doc.rankPoints;
-        await this.fsPatchPlayer(doc.docId || doc.userId, { rankPoints: { integerValue: String(nextRank) }, wins: { integerValue: String(doc.wins + (s.isWin ? 1 : 0)) }, losses: { integerValue: String(doc.losses + (s.isWin ? 0 : 1)) } }, ["rankPoints", "wins", "losses"]);
+        await this.fsPatchPlayer(doc.docId || doc.userId, {
+          rankPoints: { integerValue: String(nextRank) },
+          wins: { integerValue: String(doc.wins + (s.isWin ? 1 : 0)) },
+          losses: { integerValue: String(doc.losses + (s.isWin ? 0 : 1)) },
+        }, ["rankPoints", "wins", "losses"]);
       }
     }
     const payload = {
       winnerName: room.players.find((x) => x.key === winnerKey)?.name || "-",
       reason, summary, votesCount: 0, votedNames: [], totalPlayers: room.players.length,
-      isBom, bombedHolderName: room.players.find((x) => x.key === bombedHolderKey)?.name || null,
+      isBom, isRem4, bombedHolderName: room.players.find((x) => x.key === bombedHolderKey)?.name || null,
     };
     for (const p of room.players) {
       if (isBom) this.emitToUser(p.key, "sfxEvent", { type: "BOMB", by: payload.winnerName });
@@ -878,14 +952,13 @@ export class RemRoomDO {
         await this.applyPlay(room, { key: meta.key, userId: sess.userId, name: sess.username }, picked);
       } else if (event === "passTurn") {
         const room = this.rooms.get(sess.roomCode);
-        if (!room || !room.started || room.players[room.turnIdx]?.key !== meta.key || !room.lastPlay || room.requireThreeDiamond) return;
+        if (!room || !room.started || (room.preStartUntil && Date.now() < room.preStartUntil)) return;
+        if (room.players[room.turnIdx]?.key !== meta.key || !room.lastPlay || room.requireThreeDiamond) return;
         await this.applyPass(room, { key: meta.key, userId: sess.userId, name: sess.username });
-      } else if (event === "roomChat") {
+      } else if (event === "wellPlayed") {
         const room = this.rooms.get(sess.roomCode);
         if (!room) return;
-        const rawText = typeof data === "string" ? data : data?.text || "";
-        const payload = { name: sess.username, userId: sess.userId, text: String(rawText).slice(0, 50), isQuick: !!data?.isQuick, quickKey: data?.quickKey || null };
-        for (const p of room.players) this.emitToUser(p.key, "roomChat", payload);
+        for (const p of room.players) this.emitToUser(p.key, "wellPlayedEvent", { name: sess.username });
       } else if (event === "votePlayAgain") {
         const room = this.rooms.get(sess.roomCode);
         if (!room) return;
