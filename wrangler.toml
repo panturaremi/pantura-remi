@@ -2,6 +2,9 @@ name = "pantura-remi"
 main = "worker.js"
 compatibility_date = "2026-03-01"
 
+[build]
+command = "node scripts/sound-list.cjs"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"

@@ -1,4 +1,4 @@
-// Bot untuk Classic dan Custom, serta aturan BOM 2-3 pemain.
+// Bot untuk Classic dan Custom, aturan BOM 2-3 pemain, cari pemain dan hapus teman.
 import { RemRoomDO as Base } from "./room-shop.js";
 import { useServiceAccount } from "../firestore-auth.js";
 
@@ -18,7 +18,7 @@ export class RemRoomDO extends Base {
     // Didaftarkan sebelum listener bawaan.
     ws.addEventListener("message", async (ev) => {
       try {
-        const { event } = JSON.parse(ev.data);
+        const { event, data } = JSON.parse(ev.data);
         const meta = this.wsMeta.get(ws);
         if (!meta?.key) return;
         if (event === "votePlayAgain") {
@@ -27,15 +27,34 @@ export class RemRoomDO extends Base {
           const bots = room.players.filter((p) => p.bot).map((p) => p.key);
           room.playAgainVotes = [...new Set([...(room.playAgainVotes || []), ...bots])];
         }
+        if (!["addBot", "searchPlayers", "getFriends", "removeFriend"].includes(event)) return;
+        const s = this.sessions.get(meta.key);
+        if (!s || s.sessionId !== sid) return;
         if (event === "addBot") {
-          const s = this.sessions.get(meta.key);
-          const room = s && s.sessionId === sid ? this.rooms.get(s.roomCode) : null;
+          const room = this.rooms.get(s.roomCode);
           if (!room || room.mode !== "custom" || room.started || room.hostKey !== meta.key || room.players.length >= room.maxPlayers) return;
           room.players.push(newBot());
           this.broadcastLobby(room);
           this.markDirty();
-          await this.persist();
+          return await this.persist();
         }
+        const all = await this.fsGetPlayers(true);
+        if (event === "searchPlayers") {
+          const q = this.norm(data?.q);
+          if (!q) return;
+          const list = all.filter((p) => p.userId !== s.userId && (p.userId === q || this.norm(p.username).includes(q))).slice(0, 10)
+            .map((p) => ({ userId: p.userId, username: p.username, rankPoints: p.rankPoints, wins: p.wins, losses: p.losses, online: this.isUserOnline(this.norm(p.username)) }));
+          return this.sendSocket(ws, { event: "friendSearch", data: list });
+        }
+        if (event === "removeFriend") {
+          const target = String(data?.targetUserId || "");
+          for (const [a, b] of [[s.userId, target], [target, s.userId]]) this.friendships.set(a, (this.friendships.get(a) || []).filter((id) => id !== b));
+          this.markDirty();
+          await this.persist();
+          const other = all.find((p) => p.userId === target);
+          if (other) this.emitFriendsPayload(target, this.norm(other.username));
+        }
+        this.emitFriendsPayload(s.userId, meta.key);
       } catch (e) { console.error("room-queue", e); }
     });
     super.handleSocket(ws, params, ...rest);
