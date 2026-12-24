@@ -1,4 +1,4 @@
-# deploy: 2026-12-24 akun dan statistik
+# deploy: 2026-12-24 service account
 name = "pantura-remi"
 main = "worker.js"
 compatibility_date = "2026-03-01"

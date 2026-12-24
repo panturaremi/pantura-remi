@@ -1,5 +1,6 @@
 // Classic: jika 20 detik pemain belum cukup, tambah 1 bot bernama acak.
 import { RemRoomDO as Base } from "./room-account.js";
+import { useServiceAccount } from "../firestore-auth.js";
 
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const randomName = () => Array.from({ length: 8 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join("");
@@ -8,6 +9,7 @@ export class RemRoomDO extends Base {
   constructor(state, env) {
     super(state, env);
     this.queueTimers = {};
+    useServiceAccount(env.FIREBASE_SERVICE_ACCOUNT);
   }
 
   handleSocket(ws, params, ...rest) {
