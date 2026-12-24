@@ -6,10 +6,11 @@ import { RemRoomDO } from "./src/game/forth-rem.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.25-r21";
+const BUILD_VER = "pantura-remi-2026.12.25-r22";
 
-// Tombol logout admin: token hanya ada di memori, jadi cukup muat ulang.
-const ADMIN_PAGE = YUKI_HTML.replace("</body>", '<button onclick="location.reload()" style="position:fixed;top:8px;right:8px;width:auto;background:#dc2626;color:#fff">Logout</button></body>');
+// Tambahan panel admin: Logout hanya tampil setelah masuk, tab Katalog disembunyikan.
+const ADMIN_EXTRA = '<button id="yk-out" onclick="location.reload()" style="display:none;position:fixed;top:8px;right:8px;width:auto;background:#dc2626;color:#fff">Logout</button><script>(function(){var out=document.getElementById("yk-out");function fix(){var login=document.querySelector("input[type=password]")&&!document.querySelector("#view .row");out.style.display=login?"none":"block";document.querySelectorAll("button").forEach(function(b){if(b.textContent==="Katalog")b.style.display="none"})}new MutationObserver(fix).observe(document.getElementById("view"),{childList:true,subtree:true});fix()})()</script></body>';
+const ADMIN_PAGE = YUKI_HTML.replace("</body>", () => ADMIN_EXTRA);
 
 function buildForwardedHeaders(request, env) {
   const headers = new Headers(request.headers);
@@ -40,8 +41,9 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     if (url.pathname === "/api/version") {
+      // ID versi berubah otomatis setiap deploy.
       return Response.json(
-        { ok: true, version: BUILD_VER, tiers: RANK_TIERS },
+        { ok: true, version: env.CF_VERSION_METADATA?.id || BUILD_VER, tiers: RANK_TIERS },
         { headers: { ...cors, "Cache-Control": "no-store" } }
       );
     }
