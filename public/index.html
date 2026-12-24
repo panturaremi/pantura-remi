@@ -30,20 +30,13 @@
     .toast{margin-top:10px;min-height:20px;font-size:13px;color:#fde047}
     .hidden{display:none!important}
 
-    /* Overlay Custom Room di tengah menimpa main menu */
-    #customRoomOverlay{position:fixed;inset:0;background:rgba(2,6,23,.82);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+    #customRoomOverlay,#accountSettingsOverlay{position:fixed;inset:0;background:rgba(2,6,23,.82);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
     .custom-modal{width:min(620px,100%);background:var(--panel);border:1px solid #3b4f6b;border-radius:16px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
     .room-code-box{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#020617;border:1px dashed var(--gold);border-radius:12px;padding:12px 16px;margin:12px 0}
     .room-code{font-family:ui-monospace,Consolas,monospace;font-size:26px;font-weight:900;letter-spacing:4px;color:var(--gold)}
     .player-list{display:grid;gap:8px;margin:12px 0}
     .player-item{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
     .badge-host{background:rgba(234,179,8,.18);color:#fde047;border:1px solid rgba(234,179,8,.5);padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700}
-
-    /* Area meja VS AI lokal */
-    #aiTablePanel{margin-top:14px}
-    .hand-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-    .card-chip{background:#f8fafc;color:#0f172a;font-weight:800;padding:8px 10px;border-radius:8px;min-width:44px;text-align:center}
-    .card-chip.red{color:#dc2626}
     @media (max-width:680px){.mode-tabs{grid-template-columns:repeat(2,1fr)}}
   </style>
 </head>
@@ -60,6 +53,8 @@
       <button id="btnOpenProfile" type="button">Profil & Bio</button>
       <button id="btnOpenStore" type="button">Store</button>
       <button id="btnOpenFriends" type="button">Teman</button>
+      <button id="btnOpenAccountSettings" type="button">Pengaturan Akun</button>
+      <button id="btnLogout" class="btn-red" type="button">Keluar</button>
     </div>
   </header>
 
@@ -71,7 +66,7 @@
       <button class="mode-tab active" data-mode="vsai" type="button">VS AI (2-4P)</button>
     </div>
 
-    <section class="panel" id="panelRank">
+    <section class="panel hidden" id="panelRank">
       <h3>Mode Rank (4P)</h3>
       <div class="row">
         <button class="btn-gold" id="btnJoinRank" type="button">Cari Match Rank</button>
@@ -127,10 +122,7 @@
         </select>
         <button class="btn-gold" id="btnStartVsAi" data-action="start-vs-ai" data-ai-bound="1" type="button">Mulai VS AI</button>
       </div>
-      <div id="aiTablePanel" class="hidden">
-        <p id="aiStatusText" style="margin:12px 0 4px;font-weight:700"></p>
-        <div class="hand-grid" id="aiHandGrid"></div>
-      </div>
+      <div id="gameStage"></div>
     </section>
 
     <section class="panel hidden" id="panelFriends">
@@ -145,7 +137,6 @@
     <div class="toast" id="menuToast"></div>
   </main>
 
-  <!-- Overlay Custom Room di tengah (menimpa main menu) -->
   <div id="customRoomOverlay" class="hidden" role="dialog" aria-modal="true">
     <div class="custom-modal">
       <div class="row" style="justify-content:space-between">
@@ -155,7 +146,6 @@
         </div>
         <span class="pill" id="customSlotText">0 / 4 Pemain</span>
       </div>
-
       <div class="room-code-box">
         <div>
           <div style="font-size:12px;color:var(--muted)">Kode Room (6 Digit)</div>
@@ -163,9 +153,7 @@
         </div>
         <button id="btnCopyRoomCode" type="button">Salin Kode</button>
       </div>
-
       <div class="player-list" id="customRoomPlayers"></div>
-
       <div class="panel" style="padding:12px;margin:12px 0">
         <div style="font-size:13px;font-weight:700;margin-bottom:8px">Invite Pemain ke Room</div>
         <div class="row">
@@ -174,7 +162,6 @@
         </div>
         <div id="inviteFeedback" class="toast" style="margin-top:6px"></div>
       </div>
-
       <div class="row" style="justify-content:space-between">
         <div class="row">
           <button class="btn-green" id="btnStartCustomGame" type="button">Mulai Main</button>
@@ -185,10 +172,32 @@
     </div>
   </div>
 
+  <div id="accountSettingsOverlay" class="hidden" role="dialog" aria-modal="true">
+    <div class="custom-modal" style="width:min(460px,100%)">
+      <div class="row" style="justify-content:space-between">
+        <h3 style="margin:0">Pengaturan Akun</h3>
+        <button id="btnCloseAccountSettings" type="button">Tutup</button>
+      </div>
+      <div class="player-list">
+        <input id="cfgNewUsername" placeholder="Nickname baru" />
+        <button id="btnSaveUsername" type="button">Ubah Nickname</button>
+        <input id="cfgOldPass" type="password" placeholder="Password lama" />
+        <input id="cfgNewPass" type="password" placeholder="Password baru" />
+        <button id="btnSavePassword" type="button">Ganti Password</button>
+        <input id="cfgNewEmail" placeholder="Email baru" />
+        <input id="cfgEmailPass" type="password" placeholder="Password verifikasi" />
+        <button id="btnSaveEmail" type="button">Ganti Email</button>
+      </div>
+      <div id="accountSettingsMsg" class="toast"></div>
+    </div>
+  </div>
+
+  <script src="/rules.js"></script>
   <script src="/ai-engine.js"></script>
   <script src="/coin-engine.js"></script>
   <script src="/profile-engine.js"></script>
   <script src="/store-engine.js"></script>
+  <script src="/app.js"></script>
   <script>
     (function () {
       const $ = (id) => document.getElementById(id);
@@ -196,10 +205,8 @@
         profile: { userId: "guest", name: "Pemain", creditScore: 100 },
         customQuota: { used: 0, limit: 3, remaining: 3 },
         customRoom: null,
-        ws: null,
         lastInviteAt: 0,
       };
-
       const setToast = (msg) => { $("menuToast").textContent = msg || ""; };
 
       function syncHeader() {
@@ -210,13 +217,20 @@
         $("headerCredit").textContent = `Kredit: ${credit}`;
         $("headerCoins").textContent = `Koin: ${coins}`;
         const q = state.customQuota;
-        const qText = `Kuota Custom: ${q.remaining}/${q.limit}`;
-        $("headerCustomQuota").textContent = qText;
+        $("headerCustomQuota").textContent = `Kuota Custom: ${q.remaining}/${q.limit}`;
         $("customQuotaLabel").textContent = `Kuota Custom Hari Ini: ${q.remaining} / ${q.limit}`;
         $("customRoomQuotaText").textContent = `Kuota tersisa: ${q.remaining}/${q.limit} (dikurangi saat mulai main)`;
       }
 
-      // Tab mode
+      function sendWs(event, data) {
+        const sock = window.panturaWs || window.ws || null;
+        if (sock && sock.readyState === 1) {
+          sock.send(JSON.stringify({ event, data }));
+          return true;
+        }
+        return false;
+      }
+
       document.querySelectorAll(".mode-tab").forEach((tab) => {
         tab.addEventListener("click", () => {
           document.querySelectorAll(".mode-tab").forEach((t) => t.classList.remove("active"));
@@ -229,49 +243,35 @@
         });
       });
 
-      // Tombol Mulai VS AI
       $("btnStartVsAi").addEventListener("click", () => {
         const playerCount = Number($("aiPlayerCount").value || 4);
         const difficulty = String($("aiDifficulty").value || "normal");
-        if (window.PanturaAiEngine && typeof window.PanturaAiEngine.startLocalAiSession === "function") {
-          window.PanturaAiEngine.startLocalAiSession({ playerCount, difficulty });
-        }
+        if (typeof window.startGameVsAi === "function") return window.startGameVsAi({ playerCount, difficulty });
+        if (window.PanturaAiEngine) window.PanturaAiEngine.startLocalAiSession({ playerCount, difficulty });
       });
 
-      window.addEventListener("pantura:vs-ai-start", (ev) => {
-        const d = ev.detail || {};
-        const myHand = (d.hands && d.hands[0]) || [];
-        $("aiTablePanel").classList.remove("hidden");
-        $("aiStatusText").textContent = `Sesi VS AI aktif (${d.playerCount} pemain, mode ${d.difficulty}) — Giliran pertama memegang 3♦.`;
-        $("aiHandGrid").innerHTML = myHand.map((c) => {
-          const isRed = c.suit === "♥" || c.suit === "♦";
-          return `<span class="card-chip ${isRed ? "red" : ""}">${c.id}</span>`;
-        }).join("");
+      $("btnOpenProfile").addEventListener("click", () => window.PanturaProfile && window.PanturaProfile.open(state.profile));
+      $("btnOpenStore").addEventListener("click", () => window.PanturaStore && window.PanturaStore.open(state.profile));
+      $("btnOpenFriends").addEventListener("click", () => $("panelFriends").classList.toggle("hidden"));
+      $("btnOpenAccountSettings").addEventListener("click", () => $("accountSettingsOverlay").classList.remove("hidden"));
+      $("btnCloseAccountSettings").addEventListener("click", () => $("accountSettingsOverlay").classList.add("hidden"));
+
+      $("btnSaveUsername").addEventListener("click", () => {
+        if (!sendWs("updateUsername", { newUsername: $("cfgNewUsername").value.trim() })) setToast("WebSocket belum terhubung.");
+      });
+      $("btnSavePassword").addEventListener("click", () => {
+        if (!sendWs("changePassword", { oldPassword: $("cfgOldPass").value, newPassword: $("cfgNewPass").value })) setToast("WebSocket belum terhubung.");
+      });
+      $("btnSaveEmail").addEventListener("click", () => {
+        if (!sendWs("changeEmail", { newEmail: $("cfgNewEmail").value.trim(), oldPassword: $("cfgEmailPass").value })) setToast("WebSocket belum terhubung.");
       });
 
-      // Profil & Store
-      $("btnOpenProfile").addEventListener("click", () => {
-        if (window.PanturaProfile) window.PanturaProfile.open(state.profile);
+      $("btnLogout").addEventListener("click", () => {
+        if (typeof window.logoutAccount === "function") return window.logoutAccount();
+        sendWs("logoutSession", {});
+        localStorage.removeItem("pantura_session");
+        location.reload();
       });
-      $("btnOpenStore").addEventListener("click", () => {
-        if (window.PanturaStore) window.PanturaStore.open(state.profile);
-      });
-      window.addEventListener("pantura:coins-changed", syncHeader);
-
-      // Friends panel toggle
-      $("btnOpenFriends").addEventListener("click", () => {
-        $("panelFriends").classList.toggle("hidden");
-      });
-
-      // WebSocket helper (memakai koneksi global jika sudah dibuat oleh app.js)
-      function sendWs(event, data) {
-        const sock = window.panturaWs || state.ws;
-        if (sock && sock.readyState === 1) {
-          sock.send(JSON.stringify({ event, data }));
-          return true;
-        }
-        return false;
-      }
 
       function renderCustomOverlay(room) {
         if (!room || !room.roomCode) {
@@ -304,63 +304,33 @@
       }
 
       $("btnCreateCustomRoom").addEventListener("click", () => {
-        const maxPlayers = Number($("customMaxPlayers").value || 4);
-        if (!sendWs("createCustomRoom", { maxPlayers })) {
-          setToast("WebSocket belum terhubung. Pastikan sudah login.");
-        }
+        if (!sendWs("createCustomRoom", { maxPlayers: Number($("customMaxPlayers").value || 4) })) setToast("WebSocket belum terhubung.");
       });
-
       $("btnJoinCustomRoom").addEventListener("click", () => {
         const code = String($("joinCustomCodeInput").value || "").trim().toUpperCase();
         if (!code) return setToast("Masukkan kode room 6 digit.");
         if (!sendWs("joinCustomRoom", code)) setToast("WebSocket belum terhubung.");
       });
-
       $("btnCopyRoomCode").addEventListener("click", async () => {
-        const code = $("customRoomCodeVal").textContent.trim();
-        try { await navigator.clipboard.writeText(code); $("inviteFeedback").textContent = `Kode ${code} disalin.`; } catch {}
+        try { await navigator.clipboard.writeText($("customRoomCodeVal").textContent.trim()); $("inviteFeedback").textContent = "Kode disalin."; } catch {}
       });
-
       $("btnInvitePlayer").addEventListener("click", () => {
         const targetUserId = String($("inviteTargetInput").value || "").trim();
-        if (!targetUserId) { $("inviteFeedback").textContent = "Masukkan User ID tujuan."; return; }
+        if (!targetUserId) return;
         const rem = 10000 - (Date.now() - state.lastInviteAt);
-        if (rem > 0) {
-          $("inviteFeedback").textContent = `Tunggu ${Math.ceil(rem / 1000)} detik sebelum invite lagi.`;
-          return;
-        }
-        if (sendWs("inviteFriendToCustom", { targetUserId })) {
-          state.lastInviteAt = Date.now();
-          $("inviteFeedback").textContent = `Invite dikirim ke #${targetUserId}.`;
-        } else {
-          $("inviteFeedback").textContent = "WebSocket belum terhubung.";
-        }
+        if (rem > 0) { $("inviteFeedback").textContent = `Tunggu ${Math.ceil(rem / 1000)} detik.`; return; }
+        if (sendWs("inviteFriendToCustom", { targetUserId })) { state.lastInviteAt = Date.now(); $("inviteFeedback").textContent = "Invite dikirim."; }
       });
-
-      $("btnStartCustomGame").addEventListener("click", () => {
-        if (!sendWs("requestStartRoom", {})) setToast("WebSocket belum terhubung.");
-      });
-
-      $("btnDeleteCustomRoom").addEventListener("click", () => {
-        const code = state.customRoom?.roomCode;
-        if (!sendWs("deleteCustomRoom", { roomCode: code })) setToast("WebSocket belum terhubung.");
-      });
-
-      $("btnQuitCustomRoom").addEventListener("click", () => {
-        const code = state.customRoom?.roomCode;
-        if (!sendWs("leaveCustomRoom", { roomCode: code })) setToast("WebSocket belum terhubung.");
-      });
-
+      $("btnStartCustomGame").addEventListener("click", () => sendWs("requestStartRoom", {}));
+      $("btnDeleteCustomRoom").addEventListener("click", () => sendWs("deleteCustomRoom", { roomCode: state.customRoom?.roomCode }));
+      $("btnQuitCustomRoom").addEventListener("click", () => sendWs("leaveCustomRoom", { roomCode: state.customRoom?.roomCode }));
       $("btnJoinRank").addEventListener("click", () => sendWs("joinRankQueue", {}));
       $("btnCancelRank").addEventListener("click", () => sendWs("cancelQueue", {}));
       $("btnJoinClassic").addEventListener("click", () => sendWs("joinClassicQueue", { size: Number($("classicSize").value || 4) }));
       $("btnCancelClassic").addEventListener("click", () => sendWs("cancelQueue", {}));
+      $("btnSearchFriend").addEventListener("click", () => sendWs("searchPlayers", { query: $("friendSearchInput").value.trim() }));
 
-      $("btnSearchFriend").addEventListener("click", () => {
-        sendWs("searchPlayers", { query: $("friendSearchInput").value.trim() });
-      });
-
-      // Hook event dari server/app.js via CustomEvent agar mudah diintegrasikan
+      window.addEventListener("pantura:coins-changed", syncHeader);
       window.addEventListener("pantura:ws-event", (ev) => {
         const { event, data } = ev.detail || {};
         if (event === "authSuccess" && data?.profile) {
@@ -372,9 +342,11 @@
           state.profile.creditScore = Math.min(100, Number(data.creditScore ?? state.profile.creditScore));
           syncHeader();
         }
-        if (event === "lobbyUpdate" && data?.mode === "custom") {
-          renderCustomOverlay(data);
+        if (event === "customQuotaReset" && data?.customRoomQuota) {
+          state.customQuota = data.customRoomQuota;
+          syncHeader();
         }
+        if (event === "lobbyUpdate" && data?.mode === "custom") renderCustomOverlay(data);
         if (event === "roomCreated" && data?.roomCode) {
           renderCustomOverlay({
             roomCode: data.roomCode,
@@ -384,30 +356,19 @@
             players: [{ userId: state.profile.userId, name: state.profile.name }],
           });
         }
-        if (event === "customRoomDeleted" || event === "leftCustomRoom" || event === "gameState") {
-          if (event === "gameState" && data?.started) {
-            renderCustomOverlay(null);
-          } else if (event !== "gameState") {
-            renderCustomOverlay(null);
-            if (data?.reason) setToast(data.reason);
-          }
+        if (event === "customRoomDeleted" || event === "leftCustomRoom" || (event === "gameState" && data?.started)) {
+          renderCustomOverlay(null);
+          if (data?.reason) setToast(data.reason);
         }
+        if (event === "accountUpdated") $("accountSettingsMsg").textContent = data?.message || "Akun diperbarui.";
         if (event === "roomError" || event === "gameError") {
           $("inviteFeedback").textContent = data || "";
+          $("accountSettingsMsg").textContent = data || "";
           setToast(data || "");
         }
-        if (event === "customInvite" && data?.roomCode) {
-          setToast(`Undangan Custom Room ${data.roomCode} dari ${data.fromName}.`);
-        }
         if (event === "searchPlayersResult" && Array.isArray(data)) {
-          $("friendSearchList").innerHTML = data.map((p) => `
-            <div class="player-item">
-              <div><b>${p.username}</b> <span style="color:var(--muted);font-size:12px">#${p.userId}</span></div>
-              <button data-req-friend="${p.userId}" type="button">Add Friend</button>
-            </div>`).join("");
-          $("friendSearchList").querySelectorAll("[data-req-friend]").forEach((btn) => {
-            btn.addEventListener("click", () => sendWs("sendFriendRequest", { targetUserId: btn.dataset.reqFriend }));
-          });
+          $("friendSearchList").innerHTML = data.map((p) => `<div class="player-item"><div><b>${p.username}</b> #${p.userId}</div><button data-req-friend="${p.userId}" type="button">Add Friend</button></div>`).join("");
+          $("friendSearchList").querySelectorAll("[data-req-friend]").forEach((btn) => btn.addEventListener("click", () => sendWs("sendFriendRequest", { targetUserId: btn.dataset.reqFriend })));
         }
       });
 
