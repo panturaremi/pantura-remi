@@ -1,5 +1,5 @@
 // Classic: jika 20 detik pemain belum cukup, tambah 1 bot bernama acak.
-import { RemRoomDO as Base } from "./room-modes.js";
+import { RemRoomDO as Base } from "./room-account.js";
 
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const randomName = () => Array.from({ length: 8 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join("");
