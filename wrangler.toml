@@ -1,4 +1,4 @@
-# deploy: 2026-12-24 service account
+# deploy: 2026-12-24 rapikan ui
 name = "pantura-remi"
 main = "worker.js"
 compatibility_date = "2026-03-01"
