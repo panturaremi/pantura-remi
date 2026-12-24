@@ -772,6 +772,29 @@ export class RemRoomDO {
       return Response.json({ ok: true }, { headers: cors });
     }
 
+    if (url.pathname === "/api/admin/players/reset-custom-quota" && request.method === "POST") {
+      if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
+      const b = await request.json().catch(() => ({}));
+      const targetUserId = String(b.userId || "").trim();
+      const targetKey = this.norm(b.username || "");
+      const players = await this.fsGetPlayers(true);
+      const acc = players.find((p) => (targetUserId && p.userId === targetUserId) || (targetKey && this.norm(p.username) === targetKey));
+      const uid = acc?.userId || targetUserId;
+      const ukey = acc ? this.norm(acc.username) : targetKey;
+      if (uid) this.customRoomQuota.delete(uid);
+      if (ukey) this.customRoomQuota.delete(ukey);
+      for (const room of this.rooms.values()) {
+        if (room.mode === "custom" && (room.hostUserId === uid || room.hostKey === ukey)) {
+          room.quotaCharged = false;
+        }
+      }
+      this.markDirty();
+      await this.persist(true);
+      if (ukey) this.emitToUser(ukey, "customQuotaReset", { customRoomQuota: this.getCustomRoomQuotaInfo(uid) });
+      return Response.json({ ok: true, userId: uid, quota: this.getCustomRoomQuotaInfo(uid) }, { headers: cors });
+    }
+
+
     if (url.pathname === "/api/admin/players/delete" && request.method === "POST") {
       if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false }, { status: 401, headers: cors });
       const { userId = "", docId = "", username = "" } = await request.json().catch(() => ({}));
