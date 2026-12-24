@@ -43,7 +43,7 @@ export default {
       );
     }
 
-    if (url.pathname === "/yuki" || url.pathname === "/yuki/") {
+    if (url.pathname === "/yuki" || url.pathname === "/yuki/" || (url.hostname.startsWith("yuki.") && url.pathname === "/")) {
       return new Response(YUKI_HTML, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...cors },
       });
