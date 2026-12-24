@@ -35,5 +35,5 @@
   window.PanturaCoins = { get: readCoins, set: writeCoins, add: addCoins, spend: spendCoins };
 })();
 
-// Muat meja permainan, lobby, akun, dan pemoles tampilan.
-for (const src of ["/rooms.js", "/lobby.js", "/account.js", "/polish.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+// Muat meja permainan, lobby, akun, pemoles tampilan, dan toko.
+for (const src of ["/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));

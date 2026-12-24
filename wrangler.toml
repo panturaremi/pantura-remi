@@ -1,4 +1,4 @@
-# deploy: 2026-12-24 login, menu, suara
+# deploy: 2026-12-24 admin, toko, backpack
 name = "pantura-remi"
 main = "worker.js"
 compatibility_date = "2026-03-01"

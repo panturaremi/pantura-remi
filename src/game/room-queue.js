@@ -1,5 +1,5 @@
 // Classic: jika 20 detik pemain belum cukup, tambah 1 bot bernama acak.
-import { RemRoomDO as Base } from "./room-account.js";
+import { RemRoomDO as Base } from "./room-shop.js";
 import { useServiceAccount } from "../firestore-auth.js";
 
 const CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
