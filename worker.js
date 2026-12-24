@@ -2,11 +2,11 @@ import { YUKI_HTML } from "./src/admin/yuki-html.js";
 import { handleAdminHttp } from "./src/admin/admin-routes.js";
 import { handleAuthHttp } from "./src/auth/auth-routes.js";
 import { RANK_TIERS } from "./src/game/rules.js";
-import { RemRoomDO } from "./src/game/room-modes.js";
+import { RemRoomDO } from "./src/game/room-queue.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.24-r16";
+const BUILD_VER = "pantura-remi-2026.12.24-r19";
 
 function buildForwardedHeaders(request, env) {
   const headers = new Headers(request.headers);
