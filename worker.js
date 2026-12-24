@@ -6,7 +6,10 @@ import { RemRoomDO } from "./src/game/room-queue.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.24-r19";
+const BUILD_VER = "pantura-remi-2026.12.24-r20";
+
+// Tombol logout admin: token hanya ada di memori, jadi cukup muat ulang.
+const ADMIN_PAGE = YUKI_HTML.replace("</body>", '<button onclick="location.reload()" style="position:fixed;top:8px;right:8px;width:auto;background:#dc2626;color:#fff">Logout</button></body>');
 
 function buildForwardedHeaders(request, env) {
   const headers = new Headers(request.headers);
@@ -44,7 +47,7 @@ export default {
     }
 
     if (url.pathname === "/yuki" || url.pathname === "/yuki/" || (url.hostname.startsWith("yuki.") && url.pathname === "/")) {
-      return new Response(YUKI_HTML, {
+      return new Response(ADMIN_PAGE, {
         headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...cors },
       });
     }
