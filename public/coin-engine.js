@@ -1,0 +1,36 @@
+(function () {
+  const STORAGE_KEY = "pantura_coins_v1";
+
+  function readCoins(userId = "guest") {
+    try {
+      const map = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return Math.max(0, Number(map[userId] ?? 250));
+    } catch {
+      return 250;
+    }
+  }
+
+  function writeCoins(userId, amount) {
+    const next = Math.max(0, Math.floor(Number(amount) || 0));
+    try {
+      const map = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      map[userId || "guest"] = next;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+    } catch {}
+    window.dispatchEvent(new CustomEvent("pantura:coins-changed", { detail: { userId, coins: next } }));
+    return next;
+  }
+
+  function addCoins(userId, delta) {
+    return writeCoins(userId, readCoins(userId) + Number(delta || 0));
+  }
+
+  function spendCoins(userId, price) {
+    const cur = readCoins(userId);
+    const cost = Math.max(0, Math.floor(Number(price) || 0));
+    if (cur < cost) return { ok: false, coins: cur, error: "Koin tidak cukup." };
+    return { ok: true, coins: writeCoins(userId, cur - cost) };
+  }
+
+  window.PanturaCoins = { get: readCoins, set: writeCoins, add: addCoins, spend: spendCoins };
+})();
