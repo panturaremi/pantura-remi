@@ -1,17 +1,19 @@
 // Logo rank di mode Rank dan layar pencarian lawan.
 (() => {
   const TIERS = [
-    { name: "Beginner", min: 0, range: "0-99", logo: "★", color: "#cbd5e1" },
-    { name: "Triwajik", min: 100, range: "100-199", logo: "♦♦♦", color: "#ff6b6b" },
-    { name: "Fiveting", min: 200, range: "200-299", logo: "♣♣♣♣♣", color: "#3dff7a" },
-    { name: "Sevenlop", min: 300, range: "300+", logo: "♥♥♥♥♥♥♥", color: "#ffd21a" },
-  ];
+    ["Beginner", 0, "★", "#cbd5e1"], ["Triwajik", 100, "♦♦♦", "#ff6b6b"], ["Fiveting", 200, "♣♣♣♣♣", "#3dff7a"],
+    ["Sevenlop", 300, "♥♥♥♥♥♥♥", "#ffd21a"], ["Tenwaru", 700, "♠♠♠♠♠♠♠♠♠♠", "#c084fc"], ["Jack Remi", 1000, "J♦", "#f472b6"],
+    ["Queen Remi", 1400, "Q♥", "#fb7185"], ["King Remi", 1900, "K♣", "#fbbf24"], ["Ace Remi", 2500, "A♠", "#fde047"],
+  ].map(([name, min, logo, color], i, all) => ({ name, min, logo, color, range: i + 1 < all.length ? `${min}-${all[i + 1][1] - 1}` : `${min}+` }));
+  const tierOf = (points) => [...TIERS].reverse().find((t) => points >= t.min) || TIERS[0];
   const el = (tag, text = "", css = "") => { const n = document.createElement(tag); n.textContent = text; n.style.cssText = css; return n; };
 
   const badge = el("div", "", "text-align:center;margin:12px 0");
+  let myPoints = 0;
   function showRank(points = 0) {
-    const tier = [...TIERS].reverse().find((t) => points >= t.min) || TIERS[0];
-    const circle = el("div", tier.logo, `width:170px;height:170px;margin:0 auto;border-radius:50%;border:6px solid ${tier.color};color:${tier.color};display:flex;align-items:center;justify-content:center;font-size:${tier.logo.length > 4 ? 22 : 48}px`);
+    myPoints = points;
+    const tier = tierOf(points);
+    const circle = el("div", tier.logo, `width:170px;height:170px;margin:0 auto;border-radius:50%;border:6px solid ${tier.color};color:${tier.color};display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;padding:12px;box-sizing:border-box;font-size:${tier.logo.length > 4 ? 22 : 48}px`);
     badge.replaceChildren(circle, el("h2", tier.name, `color:${tier.color};margin:8px 0 0`), el("div", `${points} poin`),
       el("div", "Urutan rank:", "margin-top:10px;font-weight:700"),
       ...TIERS.map((t, i) => el("div", `${i + 1}. ${t.name} (${t.range} poin)`, `color:${t.color}`)));
@@ -36,6 +38,12 @@
     const { event, data } = e.detail;
     if (event === "authSuccess") showRank(data.profile.rankPoints);
     if (event === "profileStatsSync") showRank(data.rankPoints);
+    // Samakan nama rank di jendela Profil.
+    if (event === "statsData") setTimeout(() => {
+      const line = document.querySelector(".pm-avatar")?.parentElement.querySelector("h3");
+      const rankLine = [...(line?.parentElement.children || [])].find((n) => / · \d+ poin$/.test(n.textContent));
+      if (rankLine) rankLine.textContent = `${tierOf(myPoints).name} · ${myPoints} poin`;
+    }, 30);
     if ((event === "gameState" && data.started) || event === "serverVersion" || event === "serverReboot") stop();
     if (event !== "queueProgress" || data.mode !== "rank") return;
     count.textContent = `${data.current}/${data.target} pemain`;

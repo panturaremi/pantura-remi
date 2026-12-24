@@ -24,8 +24,9 @@
     if (n < 3) return null;
     const seq = [...s].sort((a, b) => SERIES.indexOf(a.rank) - SERIES.indexOf(b.rank));
     if (!seq.every((c, i) => !i || SERIES.indexOf(c.rank) === SERIES.indexOf(seq[i - 1].rank) + 1)) return null;
-    const flush = seq.every((c) => c.suit === seq[0].suit);
-    return { type: flush ? "STRAIGHT_FLUSH" : "STRAIGHT", label: flush ? `Seri Flush ${n}` : `Seri ${n}`, len: n, top: SERIES.indexOf(seq[n - 1].rank), cards: seq };
+    const flush = seq.every((c) => c.suit === seq[0].suit), high = seq[n - 1];
+    // Seri dibandingkan dari kartu tertua: angka dulu, lalu jenisnya.
+    return { type: flush ? "STRAIGHT_FLUSH" : "STRAIGHT", label: flush ? `Seri Flush ${n}` : `Seri ${n}`, len: n, top: SERIES.indexOf(high.rank) * 4 + SUITS.indexOf(high.suit), cards: seq };
   }
 
   function canBeat(c, i) {
@@ -59,6 +60,14 @@
     const pre = Date.now() + 8000;
     G = { players, turn, last: null, leader: null, passes: 0, rem: null, free: null, pile: [], pre, deadline: pre + 15000, three: starter == null && players.some((p) => p.hand.some((c) => c.id === "3♦")) };
     push();
+    // Forth REM: empat kartu 2 di satu tangan langsung menang.
+    const winner = players.findIndex((p) => p.hand.filter((c) => c.rank === "2").length === 4);
+    if (winner < 0) return;
+    const strength = (i) => Math.max(...players[i].hand.map((c) => c.power));
+    const loser = players.map((_, i) => i).filter((i) => i !== winner).sort((a, b) => strength(b) - strength(a))[0];
+    const round = G;
+    round.over = true;
+    setTimeout(() => { if (G === round) finish(winner, "Forth REM", loser); }, 3000);
   }
 
   const advance = (ms) => { G.turn = (G.turn + 1) % G.players.length; G.deadline = Date.now() + ms; };

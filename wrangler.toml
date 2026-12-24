@@ -1,4 +1,4 @@
-# deploy: 2026-12-24 vs ai offline
+# deploy: 2026-12-25 rank lama dan aturan offline
 name = "pantura-remi"
 main = "worker.js"
 compatibility_date = "2026-03-01"
