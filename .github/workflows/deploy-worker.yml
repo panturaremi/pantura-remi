@@ -6,6 +6,8 @@ on:
       - 'worker.js'
       - 'wrangler.toml'
       - '.github/workflows/deploy-worker.yml'
+      - 'public/**'
+      - 'scripts/**'
 
 jobs:
   deploy:
