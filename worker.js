@@ -6,7 +6,7 @@ import { RemRoomDO } from "./src/game/room-engine.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.23-r14";
+const BUILD_VER = "pantura-remi-2026.12.24-r15";
 
 function buildForwardedHeaders(request, env) {
   const headers = new Headers(request.headers);

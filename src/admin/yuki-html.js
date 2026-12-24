@@ -98,7 +98,7 @@ export const YUKI_HTML = `<!doctype html>
 
     function renderShopPreview() {
       const items = readShop();
-      $("shopCatalogPreview").textContent = "Item aktif: " + items.map((x) => `${x.name} (${x.price} koin)`).join(", ");
+      $("shopCatalogPreview").textContent = "Item aktif: " + items.map((x) => x.name + " (" + x.price + " koin)").join(", ");
     }
 
     async function loadPlayers() {
