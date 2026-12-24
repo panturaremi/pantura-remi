@@ -84,12 +84,7 @@
                 </button>
               </div>`).join("")}
           </div>
-          <div style="margin-top:14px;border-top:1px solid #334155;padding-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-            <input id="newItemName" placeholder="Nama item baru" style="flex:1;min-width:140px;padding:7px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff" />
-            <input id="newItemPrice" type="number" min="0" placeholder="Harga" style="width:90px;padding:7px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff" />
-            <button id="addStoreItemBtn" style="background:#16a34a;color:#fff;font-weight:700;border:none;border-radius:8px;padding:7px 12px;cursor:pointer">Tambah Jualan</button>
-          </div>
-          <div style="margin-top:8px;font-size:13px;color:#fde047">${statusMsg}</div>
+          <div style="margin-top:10px;font-size:13px;color:#fde047">${statusMsg}</div>
         </div>`;
       modal.style.display = "flex";
       modal.querySelector("#closeStoreBtn").onclick = () => { modal.style.display = "none"; };
@@ -99,14 +94,6 @@
           draw(r.ok ? `Berhasil membeli ${r.item.name}.` : r.error);
         };
       });
-      modal.querySelector("#addStoreItemBtn").onclick = () => {
-        const name = modal.querySelector("#newItemName").value.trim();
-        const price = Number(modal.querySelector("#newItemPrice").value || 0);
-        if (!name) return;
-        const next = getCatalog().concat([{ id: "item-" + Date.now().toString(36), name, price, type: "custom" }]);
-        setCatalog(next);
-        draw(`Item "${name}" ditambahkan ke store.`);
-      };
     };
     draw("");
   }
