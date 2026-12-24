@@ -32,14 +32,11 @@
       const threeD = hand.find((c) => c.id === "3♦");
       if (threeD) return { action: "play", cards: [threeD] };
     }
-    if (!lastPlay) {
-      return { action: "play", cards: [hand[0]] };
-    }
+    if (!lastPlay) return { action: "play", cards: [hand[0]] };
     if (lastPlay.type === "SINGLE") {
       if (lastPlay.rank === "2") {
         const higherTwo = hand.find((c) => c.rank === "2" && c.power > lastPlay.top);
-        if (higherTwo) return { action: "play", cards: [higherTwo] };
-        return { action: "pass", cards: [] };
+        return higherTwo ? { action: "play", cards: [higherTwo] } : { action: "pass", cards: [] };
       }
       const match = hand.find((c) => c.suit === lastPlay.suit && c.power > lastPlay.top);
       if (match) return { action: "play", cards: [match] };
@@ -63,16 +60,35 @@
       requireThreeDiamond: true,
       started: true,
     };
+    window.dispatchEvent(new CustomEvent("pantura:vs-ai-start", { detail: state }));
     if (typeof opts.onState === "function") opts.onState(state);
     return state;
   }
 
-  window.PanturaAiEngine = {
-    buildDeck,
-    dealHands,
-    pickAiMove,
-    startLocalAiSession,
-  };
+  function findStartButton(target) {
+    if (!target || typeof target.closest !== "function") return null;
+    const explicit = target.closest("#btnStartVsAi, #startVsAiBtn, [data-action='start-vs-ai'], [data-vs-ai='start']");
+    if (explicit) return explicit;
+    const btn = target.closest("button");
+    if (!btn) return null;
+    const txt = String(btn.textContent || "").trim().toLowerCase();
+    return txt === "mulai vs ai" || txt.includes("mulai vs ai") ? btn : null;
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = findStartButton(ev.target);
+    if (!btn) return;
+    if (btn.dataset.aiBound === "1") return;
+    const container = btn.closest("[data-vs-ai-panel], .vs-ai-panel, #vsAiPanel") || document;
+    const countSel = container.querySelector("select[name='aiPlayers'], #aiPlayerCount, #vsAiPlayers");
+    const diffSel = container.querySelector("select[name='aiDifficulty'], #aiDifficulty, #vsAiDifficulty");
+    startLocalAiSession({
+      playerCount: countSel ? Number(countSel.value) : 4,
+      difficulty: diffSel ? String(diffSel.value) : "normal",
+    });
+  }, true);
+
+  window.PanturaAiEngine = { buildDeck, dealHands, pickAiMove, startLocalAiSession };
   window.startVsAi = startLocalAiSession;
   window.initVsAi = startLocalAiSession;
 })();
