@@ -2,11 +2,11 @@ import { YUKI_HTML } from "./src/admin/yuki-html.js";
 import { handleAdminHttp } from "./src/admin/admin-routes.js";
 import { handleAuthHttp } from "./src/auth/auth-routes.js";
 import { RANK_TIERS } from "./src/game/rules.js";
-import { RemRoomDO } from "./src/game/room-queue.js";
+import { RemRoomDO } from "./src/game/forth-rem.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.24-r20";
+const BUILD_VER = "pantura-remi-2026.12.25-r21";
 
 // Tombol logout admin: token hanya ada di memori, jadi cukup muat ulang.
 const ADMIN_PAGE = YUKI_HTML.replace("</body>", '<button onclick="location.reload()" style="position:fixed;top:8px;right:8px;width:auto;background:#dc2626;color:#fff">Logout</button></body>');
