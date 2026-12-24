@@ -34,3 +34,6 @@
 
   window.PanturaCoins = { get: readCoins, set: writeCoins, add: addCoins, spend: spendCoins };
 })();
+
+// Muat tombol room untuk semua mode.
+document.head.append(Object.assign(document.createElement("script"), { src: "/rooms.js" }));
