@@ -77,8 +77,7 @@
 
   document.addEventListener("click", (ev) => {
     const btn = findStartButton(ev.target);
-    if (!btn) return;
-    if (btn.dataset.aiBound === "1") return;
+    if (!btn || btn.dataset.aiBound === "1") return;
     const container = btn.closest("[data-vs-ai-panel], .vs-ai-panel, #vsAiPanel") || document;
     const countSel = container.querySelector("select[name='aiPlayers'], #aiPlayerCount, #vsAiPlayers");
     const diffSel = container.querySelector("select[name='aiDifficulty'], #aiDifficulty, #vsAiDifficulty");
