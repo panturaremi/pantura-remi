@@ -1,5 +1,5 @@
 // Kirim kartu penutup ke semua pemain sebelum hasil pertandingan.
-import { RemRoomDO as Base } from "./forth-rem.js";
+import { RemRoomDO as Base } from "./challenge.js";
 
 export class RemRoomDO extends Base {
   async finishMatch(room, winnerKey, reason, bombedKey = null) {
