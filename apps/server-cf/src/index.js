@@ -1,6 +1,8 @@
 import { Room } from "../../../packages/server-core/src/room.js";
 import { createStore } from "../../../packages/server-core/src/store.js";
 import { createSupabaseStore } from "../../../packages/server-core/src/adapters/supabase-store.js";
+import { verifyFirebaseToken } from "../../../packages/server-core/src/adapters/firebase-auth.js";
+import { TEST_PAGE } from "./test-page.js";
 
 const supabase = (env) => (env.SUPABASE_URL && env.SUPABASE_KEY ? createSupabaseStore({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }) : null);
 
@@ -8,6 +10,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/ping") return new Response("ok");
+    if (url.pathname === "/tes") return new Response(TEST_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     // Cek sambungan database tanpa menampilkan data.
     if (url.pathname === "/health/db") {
       const db = supabase(env);
@@ -21,10 +24,10 @@ export default {
   },
 };
 
-// Login Firebase dipasang berikutnya. Sampai itu, hanya mode uji (DEV_AUTH=1) yang diterima.
-async function authenticate(url, env) {
-  const name = (url.searchParams.get("name") || "").slice(0, 16);
-  return env.DEV_AUTH === "1" && name ? { id: "dev-" + name.toLowerCase(), name } : null;
+// Token dikirim lewat header subprotocol WebSocket, bukan di URL, supaya tidak ikut tercatat.
+async function authenticate(request, env) {
+  const [kind, token] = (request.headers.get("Sec-WebSocket-Protocol") || "").split(",").map((s) => s.trim());
+  return kind === "auth" ? verifyFirebaseToken(token, env.FIREBASE_PROJECT_ID || "pantura-remi") : null;
 }
 
 export class MatchRoom {
@@ -56,7 +59,7 @@ export class MatchRoom {
   async fetch(request) {
     const url = new URL(request.url);
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
-    const player = await authenticate(url, this.env);
+    const player = await authenticate(request, this.env);
     if (!player) return new Response("Unauthorized", { status: 401 });
     let ready = false;
     await this.run(async () => { ready = await this.open(url.searchParams.get("room")); });
@@ -80,7 +83,7 @@ export class MatchRoom {
       this.room?.disconnect(player.id);
       if (this.room) await this.schedule();
     }));
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "auth" } });
   }
 
   alarm() {
