@@ -1,4 +1,4 @@
-// Halaman uji server v2: login Firebase, lalu main lawan 3 bot.
+// Halaman uji server v2: login Firebase, main lawan 3 bot, dan pindah ke server cadangan.
 export const TEST_PAGE = `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tes server v2</title>
 <style>body{font-family:system-ui;background:#0b1524;color:#fff;padding:14px;max-width:480px;margin:auto}input,button{min-height:44px;border-radius:10px;border:0;padding:0 12px;margin:4px;font-size:16px}button{background:#eab308;font-weight:700}button.sel{background:#22c55e}#log{white-space:pre-wrap;font-size:13px;color:#9fb0cc}</style></head>
@@ -13,7 +13,9 @@ const auth = getAuth(initializeApp({ apiKey: "AIzaSyDCaE7ew6xyZQTDFlIDTiPkrN6ZUh
 const $ = (id) => document.getElementById(id);
 const log = (t) => { $("log").textContent = t + "\\n" + $("log").textContent.slice(0, 1500); };
 const picked = new Set();
-let ws;
+const backup = new URLSearchParams(location.search).get("cadangan");
+const servers = [location.origin].concat(backup && backup.startsWith("https://") ? [new URL(backup).origin] : []);
+let ws, room, playing = false;
 async function enter(create) {
   const name = $("user").value.trim();
   const email = name.toLowerCase().replaceAll(" ", "_") + "@pemain.panturaremi.my.id";
@@ -35,18 +37,35 @@ function draw(s) {
     return b;
   }));
 }
-$("solo").onclick = async () => {
-  const token = await auth.currentUser.getIdToken(true);
-  const room = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "X");
-  ws = new WebSocket(location.origin.replace("http", "ws") + "/ws?room=" + room, ["auth", token]);
-  ws.onopen = () => { send({ type: "join", mode: "custom", max: 4 }); for (let i = 0; i < 3; i++) send({ type: "addBot" }); send({ type: "start" }); log("Tersambung, room " + room); };
-  ws.onclose = (e) => log("Sambungan tertutup (" + e.code + ")");
+// Urutan coba: server utama dulu, lalu cadangan. Room-nya sama.
+async function connect(index, fresh) {
+  const token = await auth.currentUser.getIdToken();
+  const server = servers[index % servers.length];
+  let opened = false;
+  ws = new WebSocket(server.replace("http", "ws") + "/ws?room=" + room, ["auth", token]);
+  ws.onopen = () => {
+    opened = true;
+    send({ type: "join", mode: "custom", max: 4 });
+    if (fresh) { for (let i = 0; i < 3; i++) send({ type: "addBot" }); send({ type: "start" }); playing = true; }
+    log("Tersambung ke " + new URL(server).host + ", room " + room);
+  };
+  ws.onclose = (e) => {
+    log("Sambungan tertutup (" + e.code + ")");
+    if (playing && e.code !== 4001) setTimeout(() => connect(opened ? 0 : index + 1, false), 3000);
+  };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === "state") draw(m.state);
     if (m.type === "error") log(m.message);
-    if (m.type === "ended") log("Selesai: " + m.reason);
+    if (m.type === "moved") { log("Permainan pindah server."); ws.close(); }
+    if (m.type === "ended") { playing = false; log("Selesai: " + m.reason); }
   };
+}
+$("solo").onclick = () => {
+  playing = false;
+  if (ws) ws.close();
+  room = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "X");
+  connect(0, true);
 };
 $("play").onclick = () => { send({ type: "play", cards: [...picked] }); picked.clear(); };
 $("pass").onclick = () => send({ type: "pass" });
