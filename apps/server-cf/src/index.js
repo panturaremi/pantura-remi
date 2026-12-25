@@ -1,17 +1,27 @@
 import { Room } from "../../../packages/server-core/src/room.js";
 import { createStore } from "../../../packages/server-core/src/store.js";
+import { createSupabaseStore } from "../../../packages/server-core/src/adapters/supabase-store.js";
+
+const supabase = (env) => (env.SUPABASE_URL && env.SUPABASE_KEY ? createSupabaseStore({ url: env.SUPABASE_URL, key: env.SUPABASE_KEY }) : null);
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/ping") return new Response("ok");
+    // Cek sambungan database tanpa menampilkan data.
+    if (url.pathname === "/health/db") {
+      const db = supabase(env);
+      if (!db) return new Response("SUPABASE_URL atau SUPABASE_KEY belum di-set", { status: 503 });
+      try { await db.ping(); return new Response("database tersambung"); }
+      catch (e) { console.error(e); return new Response("database gagal, lihat Logs", { status: 502 }); }
+    }
     const roomId = url.searchParams.get("room") || "";
     if (url.pathname !== "/ws" || !/^[A-Z0-9]{4,10}$/.test(roomId)) return new Response("Not found", { status: 404 });
     return env.ROOMS.get(env.ROOMS.idFromName(roomId)).fetch(request);
   },
 };
 
-// Login Firebase dipasang di langkah 3. Sampai itu, hanya mode uji (DEV_AUTH=1) yang diterima.
+// Login Firebase dipasang berikutnya. Sampai itu, hanya mode uji (DEV_AUTH=1) yang diterima.
 async function authenticate(url, env) {
   const name = (url.searchParams.get("name") || "").slice(0, 16);
   return env.DEV_AUTH === "1" && name ? { id: "dev-" + name.toLowerCase(), name } : null;
@@ -29,7 +39,8 @@ export class MatchRoom {
 
   async open(roomId) {
     if (this.room) return true;
-    const room = new Room({ id: roomId, server: "cloudflare", store: createStore(this.ctx.storage), send: (id, m) => this.sockets.get(id)?.send(JSON.stringify(m)) });
+    const store = supabase(this.env) || createStore(this.ctx.storage);
+    const room = new Room({ id: roomId, server: "cloudflare", store, send: (id, m) => this.sockets.get(id)?.send(JSON.stringify(m)) });
     if (!(await room.load())) return false;
     this.room = room;
     await this.ctx.storage.put("roomId", roomId);
