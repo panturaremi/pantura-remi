@@ -62,10 +62,55 @@
     if (ws?.readyState === 1) ws.send(JSON.stringify({ event: "getAchievement" }));
   }, ms);
 
+  // Tab Challenge di profil sendiri, di samping Rank dan Classic.
+  let record = null;
+  function fill(pane) {
+    if (!record) return pane.replaceChildren(el("div", "ch-note", "Memuat..."));
+    const d = record.gangs?.cupuDuel || { played: 0, wins: 0, best: null };
+    const c = record.challenge.cupu, b = record.challenge.berbakat;
+    const box = (red, title, ...lines) => {
+      const node = el("div", red ? "ch red" : "ch");
+      node.append(el("b", "", title), ...lines.map((t) => el("div", "", t)));
+      return node;
+    };
+    pane.replaceChildren(
+      box(false, "Geng Cupu", `WR tertinggi: ${d.best == null ? "- (min. 5 game)" : `${d.best}%`}`,
+        d.played ? `WR sekarang: ${Math.round((d.wins / d.played) * 100)}% (${d.wins} menang dari ${d.played} game)` : "WR sekarang: -",
+        c.done ? "🏅 Tamat 10 menang beruntun" : `Menang beruntun: ${c.streak}/10`),
+      box(true, "Geng Berbakat", `Menang ${b.wins} dari ${b.played} pertandingan`, `Winrate: ${b.played ? Math.round((b.wins / b.played) * 100) : 0}%`));
+  }
+  function profileTab() {
+    const seg = document.querySelector(".pm .seg");
+    if (!seg || seg.querySelector(".ch-tab")) return;
+    const panel = seg.parentElement, tab = el("button", "ch-tab", "Challenge"), pane = el("div", "ch-pane");
+    tab.type = "button";
+    pane.style.cssText = "display:none;gap:8px";
+    const show = (on) => {
+      pane.style.display = on ? "grid" : "none";
+      for (const node of panel.querySelectorAll(":scope > .pm-ring, :scope > .pm-grid")) node.style.display = on ? "none" : "";
+      tab.classList.toggle("btn-gold", on);
+    };
+    seg.addEventListener("click", (e) => {
+      const button = e.target.closest("button");
+      if (!button) return;
+      if (button !== tab) return show(false);
+      seg.querySelectorAll("button").forEach((b) => b.classList.remove("btn-gold"));
+      show(true);
+      fill(pane);
+      ask(0);
+    });
+    seg.append(tab);
+    seg.style.gridTemplateColumns = "repeat(3,1fr)";
+    seg.after(pane);
+  }
+  new MutationObserver(profileTab).observe(document.body, { childList: true, subtree: true });
+
   window.addEventListener("pantura:ws-event", (e) => {
     const { event, data } = e.detail;
     if (event === "gameEndedDelayed") ask(3000);
     if (event === "achievementData") {
+      record = data;
+      document.querySelectorAll(".ch-pane").forEach(fill);
       const d = data.gangs?.cupuDuel || { played: 0, wins: 0, best: null };
       best.textContent = d.best == null ? "-" : `${d.best}%`;
       info.textContent = d.played ? `WR tertinggi · sekarang ${Math.round((d.wins / d.played) * 100)}% dari ${d.played} game` : "WR tertinggi (min. 5 game)";
