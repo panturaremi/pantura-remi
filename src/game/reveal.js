@@ -1,7 +1,27 @@
-// Kirim kartu penutup ke semua pemain sebelum hasil pertandingan.
+// Kartu penutup, perbaikan meteran Forth REM, leaderboard tanpa bot, Challenge langsung main.
 import { RemRoomDO as Base } from "./mcts.js";
+import { RemRoomDO as Forth } from "./forth-rem.js";
 
 export class RemRoomDO extends Base {
+  // forth-rem dan challenge sama-sama punya record(): bedakan dari argumennya.
+  record(target, winnerKey) {
+    return typeof target === "string" ? Forth.prototype.record.call(this, target) : super.record(target, winnerKey);
+  }
+
+  // ID di bawah 6 digit adalah akun cadangan nama bot.
+  sendSocket(ws, message) {
+    if (message?.event === "boardData") message = { ...message, data: { ...message.data, top: message.data.top.filter((r) => String(r.userId).length >= 6) } };
+    return super.sendSocket(ws, message);
+  }
+
+  // Challenge tidak memakai lobby: langsung mulai.
+  broadcastLobby(room) {
+    if (!room.gang || room.started) return super.broadcastLobby(room);
+    this.startRoomGame(room, { isRematch: false });
+    this.markDirty();
+    this.persist().catch((e) => console.error("challenge", e));
+  }
+
   async finishMatch(room, winnerKey, reason, bombedKey = null) {
     const forth = reason === "Forth REM";
     // BOM di 2-3 pemain tidak mengakhiri pertandingan.
