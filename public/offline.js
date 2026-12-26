@@ -31,7 +31,7 @@
 
   function canBeat(c, i) {
     const last = G.last;
-    // BOM hangus: Forth tidak bisa dipakai, Seri Flush 5+ hanya seri biasa.
+    // BOM hangus: Forth tidak bisa dipakai, Seri Flush 5+ tidak bisa membom.
     if (G.noBomb && c.type === "FOUR") return false;
     if (G.free === i) return true;
     if (G.rem !== null) {
@@ -99,6 +99,8 @@
     if (bombed) { Object.assign(G, { rem: null, last: null, leader: null, passes: 0, free: i, deadline: Date.now() + 25000 }); return push(); }
     G.leader = i; G.passes = 0;
     if (two && free) { G.last = { type: "SINGLE", len: 1, top: -1, suit: combo.suit, rank: "3" }; advance(15000); }
+    // BOM sudah hangus: tidak ada yang bisa membalas REM, langsung main lagi.
+    else if (two && G.noBomb) Object.assign(G, { last: null, leader: null, rem: i, free: i, deadline: Date.now() + 25000 });
     else { G.last = combo; if (two) G.rem = i; advance(two ? 10000 : 15000); }
     push();
   }

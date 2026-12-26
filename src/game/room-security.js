@@ -37,7 +37,7 @@ export class RemRoomDO extends Base {
   canBeat(combo, lastPlay, room) {
     const current = room?.players[room.turnIdx];
     const free = current && room.freeDiscardForKey === current.key;
-    // BOM hangus: Forth tidak bisa dipakai, Seri Flush 5+ hanya seri biasa.
+    // BOM hangus: Forth tidak bisa dipakai, Seri Flush 5+ tetap seri flush tetapi tidak bisa membom.
     if (room?.noBomb ?? this.botNoBomb) {
       if (combo.type === "FOUR") return false;
       if (flushBomb(combo) && !free) {
@@ -67,6 +67,17 @@ export class RemRoomDO extends Base {
     if (holder && !room.noBomb && !room.lastPlay && room.freeDiscardForKey === holder) {
       room.noBomb = true;
       for (const p of room.players) if (!p.bot) this.emitToUser(p.key, "freeDiscardNotice", "REM tidak dibalas: BOM tidak berlaku lagi di game ini.");
+    }
+    return result;
+  }
+
+  // Setelah BOM hangus tidak ada yang bisa membalas REM, jadi pemegangnya langsung main lagi.
+  async applyPlay(room, player, picked) {
+    const hangus = room.noBomb;
+    const result = await super.applyPlay(room, player, picked);
+    if (!hangus || picked.length !== 1 || picked[0].rank !== "2") return result;
+    for (let i = 1; i < room.players.length && room.remActive && room.remHolderKey === player.key && room.lastPlay && (room.hands?.[player.key] || []).length; i++) {
+      await this.applyPass(room, room.players[room.turnIdx], false);
     }
     return result;
   }
