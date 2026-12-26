@@ -6,11 +6,34 @@ import { RemRoomDO } from "./src/game/reveal.js";
 
 export { RemRoomDO };
 
-const BUILD_VER = "pantura-remi-2026.12.26-r23";
+const BUILD_VER = "pantura-remi-2026.12.26-r24";
 
 // Tambahan panel admin: Logout hanya tampil setelah masuk, tab Katalog disembunyikan.
 const ADMIN_EXTRA = '<button id="yk-out" onclick="location.reload()" style="display:none;position:fixed;top:8px;right:8px;width:auto;background:#dc2626;color:#fff">Logout</button><script>(function(){var out=document.getElementById("yk-out");function fix(){var login=document.querySelector("input[type=password]")&&!document.querySelector("#view .row");out.style.display=login?"none":"block";document.querySelectorAll("button").forEach(function(b){if(b.textContent==="Katalog")b.style.display="none"})}new MutationObserver(fix).observe(document.getElementById("view"),{childList:true,subtree:true});fix()})()</script></body>';
 const ADMIN_PAGE = YUKI_HTML.replace("</body>", () => ADMIN_EXTRA);
+
+// Info untuk mesin pencari dan logo di halaman game.
+const SITE = "https://panturaremi.my.id/";
+const TITLE = "Pantura Remi — Game Remi 13 Kartu Online";
+const DESC = "Pantura Remi, game kartu remi 13 kartu online untuk 2–4 pemain. Main ranked, classic, room bersama teman, atau lawan bot.";
+const HEAD_EXTRA = `<meta name="description" content="${DESC}">
+<link rel="canonical" href="${SITE}">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${SITE}">
+<meta property="og:title" content="${TITLE}">
+<meta property="og:description" content="${DESC}">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Pantura Remi","url":"${SITE}"}</script>
+<style>.brand::before{content:"";width:34px;height:34px;background:url(/logo.svg) center/contain no-repeat}
+.ov .box::before{content:"";display:block;height:110px;margin-bottom:8px;background:url(/logo.svg) center/contain no-repeat}</style>`;
+
+function decorate(response) {
+  return new HTMLRewriter()
+    .on("title", { element: (e) => { e.setInnerContent(TITLE); } })
+    .on("head", { element: (e) => { e.append(HEAD_EXTRA, { html: true }); } })
+    .on(".brand", { element: (e) => { e.setInnerContent("Pantura Remi"); } })
+    .transform(response);
+}
 
 function buildForwardedHeaders(request, env) {
   const headers = new Headers(request.headers);
@@ -38,6 +61,11 @@ export default {
       "Content-Security-Policy": "default-src 'self' 'unsafe-inline' 'unsafe-eval' wss: https:; img-src 'self' data: https:;",
     };
 
+    // Admin hanya dilayani di subdomain khusus. Di alamat lain dianggap tidak ada.
+    const adminHost = url.hostname.startsWith("yuki.");
+    const adminPath = /^\/(yuki\/?$|api\/admin\/|api\/yuki\/)/.test(url.pathname);
+    if (adminPath && !adminHost) return new Response("Not Found", { status: 404, headers: cors });
+
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     if (url.pathname === "/api/version") {
@@ -48,9 +76,9 @@ export default {
       );
     }
 
-    if (url.pathname === "/yuki" || url.pathname === "/yuki/" || (url.hostname.startsWith("yuki.") && url.pathname === "/")) {
+    if (adminHost && (url.pathname === "/" || url.pathname === "/yuki" || url.pathname === "/yuki/")) {
       return new Response(ADMIN_PAGE, {
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...cors },
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...cors },
       });
     }
 
@@ -94,7 +122,8 @@ export default {
         const h = new Headers(assetRes.headers);
         h.set("Cache-Control", "no-store, no-cache, must-revalidate");
         Object.entries(cors).forEach(([k, v]) => h.set(k, v));
-        return new Response(assetRes.body, { status: assetRes.status, headers: h });
+        const res = new Response(assetRes.body, { status: assetRes.status, headers: h });
+        return url.pathname === "/" && assetRes.status === 200 ? decorate(res) : res;
       }
     }
 

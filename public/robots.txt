@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://panturaremi.my.id/sitemap.xml

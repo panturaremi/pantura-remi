@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0f5132"/>
+  <rect x="22" y="22" width="468" height="468" rx="94" fill="none" stroke="#eab308" stroke-width="14"/>
+  <rect x="150" y="78" width="176" height="248" rx="20" fill="#eab308" transform="rotate(-16 238 202)"/>
+  <rect x="186" y="70" width="176" height="248" rx="20" fill="#f8fafc" transform="rotate(10 274 194)"/>
+  <path transform="rotate(10 274 194)" fill="#0b1524" d="M274 112C250 148 214 168 214 206c0 36 36 48 52 28l-14 38h44l-14-38c16 20 52 8 52-28 0-38-36-58-60-94z"/>
+  <path fill="none" stroke="#38bdf8" stroke-width="14" stroke-linecap="round" d="M80 362q44-30 88 0t88 0t88 0t88 0"/>
+  <text x="256" y="440" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-size="54" font-weight="900" fill="#eab308">PANTURA</text>
+</svg>
