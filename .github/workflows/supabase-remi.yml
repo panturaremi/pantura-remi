@@ -1,0 +1,19 @@
+name: Pasang server cadangan
+on:
+  push:
+    branches: [cadangan-supabase, main]
+    paths: ["supabase/functions/**", ".github/workflows/supabase-remi.yml"]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase functions deploy remi --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --use-api
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
