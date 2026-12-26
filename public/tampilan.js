@@ -31,7 +31,9 @@
     .ch-bar i{border-radius:3px;background:#26364f}
     .ch-bar i.on{background:#eab308}
     .ch.red .ch-bar i.on{background:#ef4444}
-    .ch-note{font-size:12px;color:#9fb0cc}` }));
+    .ch-note{font-size:12px;color:#9fb0cc}
+    .ch-wr{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:#0006;font-size:13px}
+    .ch-wr b{color:#ffd21a;font-size:16px}` }));
 
   // Satu kartu per geng: angka besar, batang kemajuan, dan tombol lawan.
   function card(red, title) {
@@ -51,9 +53,25 @@
   cupu.set(0, 10, 10, "Menang beruntun untuk tamat");
   berbakat.set(0, 0, 10, "Belum pernah dimainkan");
 
+  // Winrate tertinggi lawan Geng Cupu (baru tercatat setelah 5 game).
+  const duel = el("div", "ch-wr"), best = el("b", "", "-"), info = el("span", "", "WR tertinggi (min. 5 game)");
+  duel.append(info, best);
+  cupu.append(duel);
+  const ask = (ms) => setTimeout(() => {
+    const ws = window.panturaWs;
+    if (ws?.readyState === 1) ws.send(JSON.stringify({ event: "getAchievement" }));
+  }, ms);
+
   window.addEventListener("pantura:ws-event", (e) => {
     const { event, data } = e.detail;
+    if (event === "gameEndedDelayed") ask(3000);
+    if (event === "achievementData") {
+      const d = data.gangs?.cupuDuel || { played: 0, wins: 0, best: null };
+      best.textContent = d.best == null ? "-" : `${d.best}%`;
+      info.textContent = d.played ? `WR tertinggi · sekarang ${Math.round((d.wins / d.played) * 100)}% dari ${d.played} game` : "WR tertinggi (min. 5 game)";
+    }
     if (event !== "challengeData") return;
+    ask(500);
     cupu.set(data.cupu.streak, 10, 10, data.cupu.done ? "🏅 Tamat!" : `${Math.max(0, 10 - data.cupu.streak)} kemenangan beruntun lagi untuk tamat`);
     const { wins, played } = data.berbakat;
     berbakat.set(wins, played, 10, played ? `Winrate ${Math.round((wins / played) * 100)}% dari ${played} pertandingan` : "Belum pernah dimainkan");
