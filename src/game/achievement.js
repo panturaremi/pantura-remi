@@ -40,6 +40,7 @@ export class RemRoomDO extends Base {
     const ids = [];
     if (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5) ids.push("flush5");
     if (combo.type === "TRIPLE" && combo.rank === "2") ids.push("trisRem");
+    if (combo.type === "FULL_HOUSE" && combo.rank === "2") ids.push("ossRem");
     if (combo.type === "FOUR" && combo.rank === "A") ids.push("forthAce");
     if (combo.type === "FOUR" && combo.rank === "2") ids.push("forthRem");
     await this.unlock(real, ...ids);
