@@ -19,7 +19,7 @@
     if (n === 5) {
       const three = s.find((c) => s.filter((x) => x.rank === c.rank).length === 3);
       const two = s.find((c) => s.filter((x) => x.rank === c.rank).length === 2);
-      if (three && two && RANKS.indexOf(three.rank) > RANKS.indexOf(two.rank)) return out("FULL_HOUSE", "Full House", Math.max(...s.filter((c) => c.rank === three.rank).map((c) => c.power)), three.rank);
+      if (three && two && RANKS.indexOf(three.rank) > RANKS.indexOf(two.rank)) return out("FULL_HOUSE", "Oss", Math.max(...s.filter((c) => c.rank === three.rank).map((c) => c.power)), three.rank);
     }
     if (n < 3) return null;
     const seq = [...s].sort((a, b) => SERIES.indexOf(a.rank) - SERIES.indexOf(b.rank));
@@ -47,6 +47,10 @@
     if (c.type === last.type && (c.type === "TRIPLE" || c.type === "FULL_HOUSE")) return SERIES.indexOf(c.rank) > SERIES.indexOf(last.rank);
     return c.type === last.type && c.len === last.len && c.top > last.top;
   }
+
+  // Tidak ada lawannya: Tris As, Oss As, dan seri berisi As waru (♠).
+  const unbeatable = (c) => ((c.type === "TRIPLE" || c.type === "FULL_HOUSE") && c.rank === "A") ||
+    ((c.type === "STRAIGHT" || c.type === "STRAIGHT_FLUSH") && c.cards.some((x) => x.id === "A♠"));
 
   function push() {
     const me = G.players[0], active = G.players[G.turn];
@@ -86,6 +90,7 @@
     const combo = classify(cards);
     if (!combo) return fail("Kombinasi tidak sah!");
     if (G.three && !cards.some((c) => c.id === "3♦")) return fail("Ronde pertama harus menyertakan 3♦!");
+    if (G.three && combo.type !== "SINGLE") return fail("Awal game wajib 1 kartu (3♦)!");
     if (!canBeat(combo, i)) return fail("Kombinasi tidak bisa mengalahkan kartu di meja!");
     const free = G.free === i, two = combo.type === "SINGLE" && combo.rank === "2", victim = G.rem;
     emit("soundEvent", { kind: "cards", by: p.name, comboType: combo.type, ranks: combo.cards.map((c) => c.rank), isCounter: !!G.last && !free });
@@ -101,6 +106,7 @@
     if (two && free) { G.last = { type: "SINGLE", len: 1, top: -1, suit: combo.suit, rank: "3" }; advance(15000); }
     // BOM sudah hangus: tidak ada yang bisa membalas REM, langsung main lagi.
     else if (two && G.noBomb) Object.assign(G, { last: null, leader: null, rem: i, free: i, deadline: Date.now() + 25000 });
+    else if (G.rem === null && unbeatable(combo)) Object.assign(G, { last: null, leader: null, passes: 0, free: i, deadline: Date.now() + 25000 });
     else { G.last = combo; if (two) G.rem = i; advance(two ? 10000 : 15000); }
     push();
   }
@@ -133,7 +139,7 @@
       }
     }
     const options = groups.map((cards) => ({ cards, c: classify(cards) }))
-      .filter(({ cards, c }) => c && canBeat(c, i) && (!G.three || cards.some((x) => x.id === "3♦")) && (level === "easy" ? c.type === "SINGLE" && c.rank !== "2" : level === "hard" || !isBomb(c)))
+      .filter(({ cards, c }) => c && canBeat(c, i) && (!G.three || (c.type === "SINGLE" && c.rank === "3" && cards[0].id === "3♦")) && (level === "easy" ? c.type === "SINGLE" && c.rank !== "2" : level === "hard" || !isBomb(c)))
       .sort((a, b) => (G.last ? 0 : b.c.len - a.c.len) || a.c.top - b.c.top);
     if (options.length) return play(i, options[0].cards);
     if (G.last && !G.three) return pass(i);
@@ -157,12 +163,13 @@
     const others = G.players.map((_, i) => i).filter((i) => i !== winner && i !== victim).sort((a, b) => G.players[a].hand.length - G.players[b].hand.length);
     const summary = [winner, ...others, victim].filter((i) => i !== null).map((i, n) => ({ name: G.players[i].name, remaining: G.players[i].hand.length, deltaText: `#${n + 1}` }));
     emit("gameEndedDelayed", { winnerName: G.players[winner].name, reason, summary });
+    const oldest = (name) => [...G.players.find((p) => p.name === name).hand].sort((a, b) => b.power - a.power)[0]?.id || "-";
     const panel = document.createElement("div");
     panel.className = "pm";
     const line = (tag, text) => { const n = document.createElement(tag); n.textContent = text; panel.append(n); return n; };
     line("h2", `${G.players[winner].name} menang`);
     line("div", reason);
-    summary.forEach((s) => line("div", `${s.deltaText} ${s.name} (sisa ${s.remaining})`));
+    summary.forEach((s) => line("div", `${s.deltaText} ${s.name} (sisa ${s.remaining}, tertua ${oldest(s.name)})`));
     line("button", "Main lagi").onclick = () => { layer.style.display = "none"; deal(G.players.length, winner); };
     line("button", "Ke menu").onclick = exit;
     layer.replaceChildren(panel);

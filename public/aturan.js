@@ -4,10 +4,11 @@
   document.head.append(Object.assign(document.createElement("style"), {
     textContent: "#tb .seat{padding-left:48px!important;padding-right:8px!important;overflow-wrap:anywhere}#tb .seat .ping{left:6px!important}",
   }));
-  let reset = false, oldest = {};
+  let reset = false, oldest = {}, players = [];
   window.addEventListener("pantura:ws-event", (e) => {
     const { event, data } = e.detail;
     if (event === "oldest") oldest = data;
+    if (event === "gameState" && data.started) players = data.playersInfo || [];
     if (event === "gameEndedDelayed" || event === "serverReboot") stop();
     if (event === "gameState" && data.preStartUntil > Date.now()) oldest = {};
   });
@@ -22,7 +23,24 @@
     synth.speak = (u) => { u.text = u.text.replace(/ful+ ?h(au|ou)se?/i, "oss"); speak(u); };
   }
 
+  // Profil bot di meja: hanya status, geng, dan tier.
+  function tidyBot() {
+    const title = document.querySelector("#tb .sheet2 h2");
+    if (!title || title.parentElement.dataset.bot) return;
+    const name = title.textContent;
+    if (!players.some((p) => p.name === name && (String(p.userId).startsWith("bot-") || String(p.userId).length < 6) && !String(p.userId).startsWith("off"))) return;
+    const lines = [...title.parentElement.children].filter((n) => n.tagName === "DIV");
+    const tier = /\((.+)\)/.exec(lines[0]?.textContent || "")?.[1] || "Beginner";
+    const gang = ["Gojo", "Newton", "Admin"].includes(name) ? "Geng Berbakat · " : ["Jhonson", "Edward", "Victoria"].includes(name) ? "Geng Cupu · " : "";
+    if (lines.length < 2) return;
+    title.parentElement.dataset.bot = "1";
+    lines[0].textContent = "Bot Pro";
+    lines[1].textContent = gang + tier;
+    lines.slice(2).forEach((n) => n.remove());
+  }
+
   function paint() {
+    tidyBot();
     const table = document.getElementById("tb");
     if (table) {
       // Menyerah juga mengakhiri game bagi pemain ini.
