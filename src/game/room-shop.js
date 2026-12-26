@@ -1,11 +1,20 @@
 // Toko, backpack, koin di server, dan endpoint admin tambahan.
 import { RemRoomDO as Base } from "./room-account.js";
 
-const DEFAULT_ITEMS = [{ id: "fx-petir", name: "Sound efek petir saat REM", price: 1000, type: "sound" }];
+const DEFAULT_ITEMS = [
+  { id: "fx-petir", name: "Sound efek petir saat REM", price: 1000, type: "sound" },
+  { id: "fx-oss-ace", name: "Efek combo Oss Ace", price: 1000, type: "efek" },
+  { id: "fx-flush", name: "Efek combo Seri Flush 5+", price: 1000, type: "efek" },
+  { id: "meja-coklat", name: "Papan meja coklat", price: 200, type: "aksesoris" },
+];
 
 export class RemRoomDO extends Base {
   async shop() {
-    if (!this.items) this.items = (await this.state.storage.get("shop_v1")) || DEFAULT_ITEMS;
+    if (!this.items) {
+      const saved = (await this.state.storage.get("shop_v1")) || [];
+      // Item bawaan baru ditambahkan ke daftar yang sudah tersimpan.
+      this.items = [...saved, ...DEFAULT_ITEMS.filter((d) => !saved.some((i) => i.id === d.id))];
+    }
     if (!this.inv) this.inv = (await this.state.storage.get("inv_v1")) || {};
   }
 
@@ -45,6 +54,20 @@ export class RemRoomDO extends Base {
       } catch (e) { console.error("room-shop", e); }
     });
     super.handleSocket(ws, params, ...rest);
+  }
+
+  // Efek kartu milik pemain yang mengeluarkan combo, terlihat oleh semua pemain.
+  async applyPlay(room, player, picked) {
+    const combo = this.classifyCombo(picked);
+    const before = (room.hands?.[player.key] || []).length;
+    const result = await super.applyPlay(room, player, picked);
+    const fx = combo?.type === "FULL_HOUSE" && combo.rank === "A" ? "fx-oss-ace" : combo?.type === "STRAIGHT_FLUSH" && combo.len >= 5 ? "fx-flush" : "";
+    const owner = room.players.find((p) => p.key === player.key && !p.bot);
+    if (fx && owner && (room.hands?.[player.key] || []).length < before) {
+      await this.shop();
+      if (this.inv[owner.userId]?.equipped.includes(fx)) for (const p of room.players) this.emitToUser(p.key, "cardFx", fx);
+    }
+    return result;
   }
 
   async finishMatch(room, winnerKey, ...rest) {
