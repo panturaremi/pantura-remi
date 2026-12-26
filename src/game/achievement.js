@@ -1,6 +1,14 @@
 // Achievement: rekor akun (rank tertinggi, kombinasi langka, lawan Geng).
 import { RemRoomDO as Base } from "./challenge.js";
 
+// Winrate lawan Geng Cupu; nilai tertinggi baru dicatat setelah 5 game.
+function cupuDuel(a, won) {
+  const d = (a.gangs.cupuDuel ||= { played: 0, wins: 0, best: null });
+  d.played++;
+  if (won) d.wins++;
+  if (d.played >= 5) d.best = Math.max(d.best ?? 0, Math.round((d.wins / d.played) * 100));
+}
+
 export class RemRoomDO extends Base {
   async achievement(userId) {
     return (await this.state.storage.get(`ach:${userId}`)) || { peak: 0, feats: {}, gangs: {} };
@@ -57,8 +65,17 @@ export class RemRoomDO extends Base {
         a.peak = Math.max(a.peak, points);
         if (reason === "Forth REM" && p.key === winnerKey) a.feats.forthRem = (a.feats.forthRem || 0) + 1;
         if (gang) a.gangs[gang] = (a.gangs[gang] || 0) + 1;
+        if (gang === "cupu") cupuDuel(a, p.key === winnerKey);
       });
     }
+    return result;
+  }
+
+  // Menyerah lawan Geng Cupu dihitung kalah.
+  async handleSurrender(room, playerKey, ...rest) {
+    const player = room.gang === "cupu" && room.players.find((p) => p.key === playerKey && !p.bot);
+    const result = await super.handleSurrender(room, playerKey, ...rest);
+    if (player) await this.saveAchievement(player.userId, (a) => cupuDuel(a, false));
     return result;
   }
 
