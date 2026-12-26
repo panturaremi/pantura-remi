@@ -8,6 +8,7 @@ Game kartu remi online (2–4 pemain, 13 kartu, tanpa joker). Dokumen ini untuk 
 - Lebih dari satu orang mengerjakan repo ini: cek commit terbaru sebelum mengubah file.
 - Uji kode sebelum push, dan katakan jujur mana yang belum diuji.
 - **Push ke `main` langsung men-deploy game yang sedang online.** Hati-hati mengubah `worker.js`, `wrangler.toml`, `public/`, dan `src/`.
+- Build preview Cloudflare untuk branch selain `main` gagal karena `wrangler.toml` belum punya blok `previews`.
 - Perbarui "Status" dan "Riwayat" di file ini setiap selesai mengerjakan sesuatu.
 
 ## Dua sistem yang berjalan berdampingan
@@ -17,7 +18,7 @@ Game kartu remi online (2–4 pemain, 13 kartu, tanpa joker). Dokumen ini untuk 
 | Kode | `worker.js`, `src/`, `public/` | `apps/`, `packages/` |
 | Data | Firestore `players`, Durable Object | Firebase Auth, Firestore `users_v2`, Supabase, RTDB `rooms` |
 
-Sistem lama, urutan pewarisan: `room-engine → room-modes → room-account → room-shop → room-queue → forth-rem → challenge → achievement → mcts → reveal`. Hati-hati nama method bentrok antar lapisan (pernah terjadi pada `record`). Panel admin di `/yuki`. Skrip tampilan dimuat dari `public/coin-engine.js`.
+Sistem lama, urutan pewarisan: `room-engine → room-modes → room-account → room-shop → room-queue → forth-rem → challenge → achievement → mcts → room-security → room-board → reveal`. Hati-hati nama method bentrok antar lapisan (pernah terjadi pada `record`). Panel admin hanya dilayani di subdomain khusus (lihat `worker.js`). Skrip tampilan dimuat dari `public/coin-engine.js`.
 
 Akun dengan ID kurang dari 6 digit adalah cadangan nama bot dan tidak masuk leaderboard.
 
@@ -36,10 +37,11 @@ Tes: `node --test` di `packages/game-core` dan `packages/server-core`.
 ## Aturan permainan
 - Urutan jenis: ♦ < ♣ < ♥ < ♠. Angka: 3 terendah, 2 tertinggi.
 - Ronde awal dimulai pemegang 3♦ dan wajib menyertakannya.
-- Kombinasi: tunggal (harus sejenis, kecuali 2), tris, Full House, Forth, Seri, Seri Flush (min. 3). Tanpa pasangan.
+- Kombinasi: tunggal (harus sejenis, kecuali 2), tris, Full House (Oss), Forth, Seri, Seri Flush (min. 3). Tanpa pasangan.
 - Full House hanya sah jika angka tris lebih tinggi dari pasangannya.
 - Di Seri, 2 paling kecil dan As paling tinggi; dibandingkan dari kartu tertua.
-- Kartu 2 memicu REM, kecuali dibuang saat bebas. Forth atau Seri Flush 5+ adalah BOM.
+- Seri biasa bisa dilawan Seri Flush hanya kalau lebih tua (angka, lalu jenis). Sudah di sistem lama; v2 belum diperiksa.
+- Kartu 2 (Rem) memicu REM, kecuali dibuang saat bebas. Forth atau Seri Flush 5+ adalah BOM.
 - BOM terhadap pemegang REM: 4 pemain = menang; 2–3 pemain = hanya mematahkan REM.
 - Forth REM (empat kartu 2): langsung menang.
 - Waktu: jeda awal 15 dtk, giliran 15, respons REM 10, bebas 25.
@@ -51,20 +53,24 @@ Tes: `node --test` di `packages/game-core` dan `packages/server-core`.
 2. Upgrade v2 dimulai: `game-core`, `server-core`, server Cloudflare v2, Supabase, login Firebase, server Node.
 3. Sistem lama: mode Challenge, Achievement, MCTS untuk bot Challenge, kartu penutup dan animasi Forth REM, kilat REM, notifikasi menetap.
 4. v2: buat/gabung room di `/tes`, server tiap room dicatat di RTDB. Server cadangan dilewati dulu (Render meminta kartu).
+5. Sistem lama: Geng Cupu level tinggi memakai MCTS, batas percobaan login/OTP, username unik, aturan Seri vs Seri Flush, admin dipindah ke subdomain, logo dan info mesin pencari.
 
 ## Status
-- Teruji di lingkungan asli: `/health/db`; login dan main lawan bot di `/tes`.
+- Teruji di lingkungan asli: `/health/db`; login dan main lawan bot di `/tes`; subdomain admin bisa dibuka (sebelum `/yuki` di domain utama ditutup).
 - Ditulis, belum diverifikasi: `users_v2` (cek `/health/firestore`), room lewat RTDB, pindah server otomatis, perubahan terbaru di sistem lama.
-- Ditunda: deploy `apps/server-node`. Kalau dilanjutkan di Render: Root Directory kosong, build `npm install --prefix apps/server-node`, start `node apps/server-node/src/index.js`, env `SUPABASE_URL`, `SUPABASE_KEY`, `FIREBASE_SERVICE_ACCOUNT`, `NODE_VERSION=22`, cron ke `/ping`.
+- Search Console: peta situs sudah dikirim, terakhir berstatus belum bisa diambil.
+- Branch belum digabung: `gaya-main` (bot mempelajari gaya pemain, belum terbukti lebih kuat), `cadangan-supabase` (wasit cadangan versi kecil di Edge Function; lulus tes tiruan, belum dipasang di Supabase).
+- Server cadangan: Supabase Edge Function dipilih. `apps/server-node` di Render ditunda.
 
 ## Berikutnya
-1. Verifikasi room mabar v2 dengan dua HP.
-2. Pindahkan tampilan game ke v2 (`apps/web`, Cloudflare Pages).
-3. ISMCTS + opponent modeling di `packages/ai`, 2 persona bot, jeda 1,5–2,5 dtk, level 1–10 dari riwayat.
-4. Iklan berhadiah 30 dtk (+10 koin atau +1 kredit), maks 5 per jam, jeda 30 dtk, divalidasi server.
-5. Email via Resend, panel admin v2, migrasi akun lama, fitur lama di v2.
-6. Bahasa Indonesia/Inggris (belum dibuat di sistem mana pun).
+1. Pasang tabel `remi_rooms` dan fungsi `remi` di Supabase, lalu uji (branch `cadangan-supabase`).
+2. Verifikasi room mabar v2 dengan dua HP.
+3. Pindahkan tampilan game ke v2 (`apps/web`, Cloudflare Pages).
+4. ISMCTS + opponent modeling di `packages/ai`, 2 persona bot, jeda 1,5–2,5 dtk, level 1–10 dari riwayat.
+5. Iklan berhadiah 30 dtk (+10 koin atau +1 kredit), maks 5 per jam, jeda 30 dtk, divalidasi server.
+6. Email via Resend, panel admin v2, migrasi akun lama, fitur lama di v2.
+7. Bahasa Indonesia/Inggris (belum dibuat di sistem mana pun).
 
 ## Sebelum rilis
-- Tinjau keamanan login admin sistem lama, dan pastikan kredensial bawaan sudah diganti.
+- Tinjau keamanan sistem lama, termasuk login admin.
 - Pastikan Rules Firestore dan Realtime Database menolak akses publik selain yang tertulis di `firebase/`.
