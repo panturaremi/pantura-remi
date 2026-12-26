@@ -39,6 +39,7 @@ export class RemRoomDO extends Base {
     if (!combo || !real || (room.hands?.[player.key] || []).length >= before) return result;
     const ids = [];
     if (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5) ids.push("flush5");
+    if (combo.type === "TRIPLE" && combo.rank === "2") ids.push("trisRem");
     if (combo.type === "FOUR" && combo.rank === "A") ids.push("forthAce");
     if (combo.type === "FOUR" && combo.rank === "2") ids.push("forthRem");
     await this.unlock(real, ...ids);
