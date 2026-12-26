@@ -1,11 +1,12 @@
 // Lapisan keamanan dan aturan: kredensial admin, batas percobaan, username unik, seri vs seri flush.
 import { RemRoomDO as Base } from "./mcts.js";
-import { SERIES_RANKS } from "./rules.js";
+import { SERIES_RANKS, SUITS } from "./rules.js";
 
 const BLOCKED_HEADERS = ["X-Resend-Key", "X-Otp-From", "X-Security-From", "X-Security-Secret"];
 const BLOCKED_PARAMS = ["rk", "sf", "ss"];
 const WINDOW_MS = 10 * 60 * 1000;
-const highest = (combo) => Math.max(...combo.cards.map((c) => SERIES_RANKS.indexOf(c.rank)));
+// Nilai kartu tertinggi: angka dulu, lalu kembang.
+const highest = (combo) => Math.max(...combo.cards.map((c) => SERIES_RANKS.indexOf(c.rank) * 4 + SUITS.indexOf(c.suit)));
 
 export class RemRoomDO extends Base {
   async ensureLoaded() {
@@ -30,7 +31,7 @@ export class RemRoomDO extends Base {
     if (changed) await this.persist(true);
   }
 
-  // Seri biasa hanya bisa dilawan seri flush yang kartu tertingginya lebih tua.
+  // Seri biasa hanya bisa dilawan seri flush yang lebih tua (angka, lalu kembang).
   canBeat(combo, lastPlay, room) {
     if (!super.canBeat(combo, lastPlay, room)) return false;
     const current = room?.players[room.turnIdx];
