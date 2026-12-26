@@ -31,12 +31,20 @@
 
   function canBeat(c, i) {
     const last = G.last;
+    // BOM hangus: Forth tidak bisa dipakai, Seri Flush 5+ hanya seri biasa.
+    if (G.noBomb && c.type === "FOUR") return false;
     if (G.free === i) return true;
-    if (G.rem !== null) return isBomb(c) || (G.rem === i && ["SINGLE", "TRIPLE", "FULL_HOUSE", "STRAIGHT"].includes(c.type));
+    if (G.rem !== null) {
+      if (G.rem === i) return isBomb(c) || ["SINGLE", "TRIPLE", "FULL_HOUSE", "STRAIGHT"].includes(c.type);
+      return !G.noBomb && isBomb(c);
+    }
     if (!last) return true;
-    if (last.type === "SINGLE" && last.rank === "2") return (c.type === "SINGLE" && c.rank === "2") || isBomb(c);
+    const bomb = !G.noBomb && isBomb(c);
+    if (last.type === "SINGLE" && last.rank === "2") return (c.type === "SINGLE" && c.rank === "2") || bomb;
     if (c.type === "SINGLE" && last.type === "SINGLE") return c.rank === "2" ? c.top > last.top : c.suit === last.suit && c.top > last.top;
-    if (last.type === "STRAIGHT" && c.type === "STRAIGHT_FLUSH") return c.len >= last.len;
+    if (last.type === "STRAIGHT" && c.type === "STRAIGHT_FLUSH") return c.len >= last.len && c.top > last.top;
+    // Tris dan Oss: 2 paling rendah, As paling tinggi.
+    if (c.type === last.type && (c.type === "TRIPLE" || c.type === "FULL_HOUSE")) return SERIES.indexOf(c.rank) > SERIES.indexOf(last.rank);
     return c.type === last.type && c.len === last.len && c.top > last.top;
   }
 
@@ -58,7 +66,7 @@
     let turn = starter;
     if (turn == null) turn = Math.max(0, players.findIndex((p) => p.hand.some((c) => c.id === "3♦")));
     const pre = Date.now() + 8000;
-    G = { players, turn, last: null, leader: null, passes: 0, rem: null, free: null, pile: [], pre, deadline: pre + 15000, three: starter == null && players.some((p) => p.hand.some((c) => c.id === "3♦")) };
+    G = { players, turn, last: null, leader: null, passes: 0, rem: null, free: null, noBomb: false, pile: [], pre, deadline: pre + 15000, three: starter == null && players.some((p) => p.hand.some((c) => c.id === "3♦")) };
     push();
     // Forth REM: empat kartu 2 di satu tangan langsung menang.
     const winner = players.findIndex((p) => p.hand.filter((c) => c.rank === "2").length === 4);
@@ -85,7 +93,7 @@
     G.three = false; G.free = null;
     G.pile = [{ by: p.name, label: combo.label, cards: combo.cards }];
     if (G.rem === i) G.rem = null;
-    const bombed = G.rem !== null && isBomb(combo);
+    const bombed = G.rem !== null && !G.noBomb && isBomb(combo);
     if (bombed && G.players.length >= 4) return finish(i, `BOM ${combo.type} menghantam pemegang REM!`, victim);
     if (!p.hand.length) return finish(i, "Kartu habis!", null);
     if (bombed) { Object.assign(G, { rem: null, last: null, leader: null, passes: 0, free: i, deadline: Date.now() + 25000 }); return push(); }
@@ -101,6 +109,7 @@
     if (++G.passes >= G.players.length - 1) {
       G.turn = G.leader ?? (i + 1) % G.players.length;
       if (G.rem !== G.turn) G.rem = null;
+      else if (!G.noBomb) { G.noBomb = true; emit("freeDiscardNotice", "REM tidak dibalas: BOM tidak berlaku lagi di game ini."); }
       Object.assign(G, { last: null, leader: null, passes: 0, free: G.turn, deadline: Date.now() + 25000 });
     } else advance(G.rem !== null ? 10000 : 15000);
     push();

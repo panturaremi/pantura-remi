@@ -1,10 +1,13 @@
-// Lapisan keamanan dan aturan: kredensial admin, batas percobaan, username unik, seri vs seri flush.
+// Lapisan keamanan dan aturan: kredensial admin, batas percobaan, username unik, seri, tris/oss, BOM hangus.
 import { RemRoomDO as Base } from "./mcts.js";
 import { SERIES_RANKS, SUITS } from "./rules.js";
 
 const BLOCKED_HEADERS = ["X-Resend-Key", "X-Otp-From", "X-Security-From", "X-Security-Secret"];
 const BLOCKED_PARAMS = ["rk", "sf", "ss"];
 const WINDOW_MS = 10 * 60 * 1000;
+// Urutan Tris dan Oss: 2 paling rendah, As paling tinggi.
+const tripleValue = (combo) => (combo.rank === "2" ? 0 : SERIES_RANKS.indexOf(combo.rank));
+const flushBomb = (c) => c.type === "STRAIGHT_FLUSH" && c.len >= 5;
 // Nilai kartu tertinggi: angka dulu, lalu kembang.
 const highest = (combo) => Math.max(...combo.cards.map((c) => SERIES_RANKS.indexOf(c.rank) * 4 + SUITS.indexOf(c.suit)));
 
@@ -31,13 +34,46 @@ export class RemRoomDO extends Base {
     if (changed) await this.persist(true);
   }
 
-  // Seri biasa hanya bisa dilawan seri flush yang lebih tua (angka, lalu kembang).
   canBeat(combo, lastPlay, room) {
-    if (!super.canBeat(combo, lastPlay, room)) return false;
     const current = room?.players[room.turnIdx];
-    if (room?.remActive || (current && room.freeDiscardForKey === current.key)) return true;
+    const free = current && room.freeDiscardForKey === current.key;
+    // BOM hangus: Forth tidak bisa dipakai, Seri Flush 5+ hanya seri biasa.
+    if (room?.noBomb ?? this.botNoBomb) {
+      if (combo.type === "FOUR") return false;
+      if (flushBomb(combo) && !free) {
+        if (room.remActive) return room.remHolderKey === current?.key;
+        if (lastPlay?.type === "SINGLE" && lastPlay.rank === "2") return false;
+      }
+    }
+    if (!free && !room?.remActive && lastPlay && combo.type === lastPlay.type && (combo.type === "TRIPLE" || combo.type === "FULL_HOUSE")) {
+      return tripleValue(combo) > tripleValue(lastPlay);
+    }
+    if (!super.canBeat(combo, lastPlay, room)) return false;
+    if (room?.remActive || free) return true;
+    // Seri biasa hanya bisa dilawan seri flush yang lebih tua (angka, lalu kembang).
     if (lastPlay?.type !== "STRAIGHT" || combo.type !== "STRAIGHT_FLUSH") return true;
     return highest(combo) > highest(lastPlay);
+  }
+
+  startRoomGame(room, opts) {
+    room.noBomb = false;
+    super.startRoomGame(room, opts);
+  }
+
+  // REM yang dilewati semua pemain tanpa BOM menghanguskan BOM sampai game selesai.
+  async applyPass(room, player, isTimeout) {
+    const holder = room.remActive ? room.remHolderKey : null;
+    const result = await super.applyPass(room, player, isTimeout);
+    if (holder && !room.noBomb && !room.lastPlay && room.freeDiscardForKey === holder) {
+      room.noBomb = true;
+      for (const p of room.players) if (!p.bot) this.emitToUser(p.key, "freeDiscardNotice", "REM tidak dibalas: BOM tidak berlaku lagi di game ini.");
+    }
+    return result;
+  }
+
+  async botMove(room, bot) {
+    this.botNoBomb = !!room.noBomb;
+    try { return await super.botMove(room, bot); } finally { this.botNoBomb = false; }
   }
 
   // true kalau percobaan masih dalam batas 10 menit.
