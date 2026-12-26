@@ -28,6 +28,21 @@ async function api(path, body) {
 async function load() { var d = await api("/api/yuki/overview"); if (d.ok) { data = d; say(""); draw(); } }
 async function act(path, body) { var d = await api(path, body); if (d.ok) { await load(); say("Berhasil."); } }
 function sure(text, fn) { var b = btn(text, function () { if (b.dataset.ok) return fn(); b.dataset.ok = 1; b.textContent = "Yakin? Tekan lagi"; }, "red"); return b; }
+function achievements(p) {
+  var out = el("div", {});
+  var names = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris REM"], ["ossRem", "Oss REM"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card"], ["perfectCard", "Perfect Card"]];
+  return box([btn("Cek achievement", async function () {
+    var d = await api("/api/yuki/achievements?userId=" + encodeURIComponent(p.userId));
+    if (!d.ok) return;
+    say("");
+    var c = d.challenge.cupu, b = d.challenge.berbakat;
+    var lines = ["Tier tertinggi: " + d.tier + " (" + d.peak + " poin)",
+      "Geng Cupu: " + (c.done ? "Tamat 🏅" : c.streak + "/10 menang beruntun") + ", dimainkan " + (d.gangs.cupu || 0) + " kali",
+      "Geng Berbakat: menang " + b.wins + " dari " + b.played];
+    names.forEach(function (n) { var count = d.feats[n[0]] || 0; lines.push((count ? "✅ " : "🔒 ") + n[1] + (count ? " (" + count + "x)" : "")); });
+    out.replaceChildren.apply(out, lines.map(function (t) { return el("div", { textContent: t }); }));
+  }, "gray"), out]);
+}
 function player(p) {
   var pass = inp("Password baru"), mail = inp("Email", p.email, "email"), coins = inp("Koin", p.coins, "number"), credit = inp("Kredit (maks 100)", p.creditScore, "number"), rank = inp("Poin rank", p.rankPoints, "number");
   var amount = inp("Lama ban", 1, "number"), unit = el("select", {}, [el("option", { value: 1, textContent: "Jam" }), el("option", { value: 24, textContent: "Hari" })]), reason = inp("Alasan ban");
@@ -38,7 +53,8 @@ function player(p) {
     box([el("label", { textContent: "Password" }), pass, el("label", { textContent: "Email" }), mail, el("label", { textContent: "Koin" }), coins, el("label", { textContent: "Kredit" }), credit, el("label", { textContent: "Poin rank" }), rank,
       btn("Simpan akun", function () { act("/api/yuki/edit", { userId: p.userId, password: pass.value, email: mail.value, coins: coins.value, creditScore: credit.value, rankPoints: rank.value }); })]),
     box([box([amount, unit], "row"), reason, box([btn("Ban", function () { post("ban", { unit: "hours", amount: Number(amount.value) * Number(unit.value), reason: reason.value || "Pelanggaran" }); }, "red"), btn("Unban", function () { post("unban"); }, "gray")], "row")]),
-    box([btn("Logout semua", function () { post("logout-all"); }, "gray"), btn("Reset kuota custom", function () { post("reset-custom-quota"); }, "gray"), sure("Hapus akun", function () { post("delete"); })], "row")
+    box([btn("Logout semua", function () { post("logout-all"); }, "gray"), btn("Reset kuota custom", function () { post("reset-custom-quota"); }, "gray"), sure("Hapus akun", function () { post("delete"); })], "row"),
+    achievements(p)
   ]);
 }
 function item(i) {

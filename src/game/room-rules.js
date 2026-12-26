@@ -1,5 +1,6 @@
 // Kartu pertama wajib satu kartu, Full House disebut Oss, dan info kartu tertua di hasil.
 import { RemRoomDO as Base } from "./room-ping.js";
+import { getRankTierInfo } from "./ranks.js";
 
 // Tidak ada lawannya: Tris As, Oss As, dan seri (biasa atau flush) yang kartu tertuanya As waru (♠).
 const unbeatable = (c) =>
@@ -18,6 +19,22 @@ export class RemRoomDO extends Base {
       await this.applyPass(room, next, false);
     }
     return result;
+  }
+
+  // Panel admin: achievement satu pemain.
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/yuki/achievements") return super.fetch(request);
+    await this.ensureLoaded();
+    const headers = this.corsHeaders();
+    if (!(await this.verifyAdminToken(request))) return Response.json({ ok: false, error: "Sesi admin habis." }, { status: 401, headers });
+    const id = String(url.searchParams.get("userId") || "");
+    const player = (await this.fsGetPlayers()).find((p) => p.userId === id);
+    if (!player) return Response.json({ ok: false, error: "Pemain tidak ditemukan." }, { headers });
+    const saved = (await this.state.storage.get(`ach:${id}`)) || { peak: 0, feats: {}, gangs: {} };
+    const peak = Math.max(saved.peak || 0, player.rankPoints || 0);
+    const challenge = this.challenge?.[id] || { cupu: { streak: 0, done: false }, berbakat: { played: 0, wins: 0 } };
+    return Response.json({ ok: true, peak, tier: getRankTierInfo(peak).name, feats: saved.feats, gangs: saved.gangs, challenge }, { headers });
   }
 
   classifyCombo(cards) {
