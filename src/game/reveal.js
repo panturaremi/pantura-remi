@@ -1,5 +1,5 @@
 // Kartu penutup, perbaikan meteran Forth REM, leaderboard tanpa bot, Challenge langsung main.
-import { RemRoomDO as Base } from "./mcts.js";
+import { RemRoomDO as Base } from "./room-security.js";
 import { RemRoomDO as Forth } from "./forth-rem.js";
 
 export class RemRoomDO extends Base {
