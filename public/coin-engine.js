@@ -36,4 +36,4 @@
 })();
 
 // Muat modul tampilan dan permainan.
-for (const src of ["/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+for (const src of ["/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
