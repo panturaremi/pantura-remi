@@ -35,5 +35,13 @@
   window.PanturaCoins = { get: readCoins, set: writeCoins, add: addCoins, spend: spendCoins };
 })();
 
-// Muat modul tampilan dan permainan.
-for (const src of ["/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+// Subdomain admin menampilkan panel di halaman depan; alamat lain memuat game.
+if (location.hostname.startsWith("yuki.")) {
+  document.head.append(Object.assign(document.createElement("meta"), { name: "robots", content: "noindex, nofollow" }));
+  const frame = Object.assign(document.createElement("iframe"), { src: "/api/admin/panel", title: "Admin" });
+  frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2147483647";
+  document.documentElement.append(frame);
+} else {
+  // Muat modul tampilan dan permainan.
+  for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+}

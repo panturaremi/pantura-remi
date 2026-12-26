@@ -86,18 +86,20 @@
   };
 
   // Tombol muncul setelah dua kali pemeriksaan gagal berturut-turut.
+  // Selama sambungan game hidup, tidak ada permintaan tambahan supaya kuota Worker hemat.
   let fails = 0;
   async function check() {
-    let ok = true;
-    try {
-      const stop = new AbortController();
-      setTimeout(() => stop.abort(), 6000);
-      ok = (await fetch("/api/version", { cache: "no-store", signal: stop.signal })).ok;
-    } catch { ok = false; }
-    if (window.panturaWs && window.panturaWs.readyState !== 1) ok = false;
+    let ok = window.panturaWs?.readyState === 1;
+    if (!ok && !document.hidden) {
+      try {
+        const stop = new AbortController();
+        setTimeout(() => stop.abort(), 6000);
+        ok = (await fetch("/api/version", { cache: "no-store", signal: stop.signal })).ok && !window.panturaWs;
+      } catch { ok = false; }
+    }
     fails = ok ? 0 : fails + 1;
     open.style.display = fails >= 2 || new URLSearchParams(location.search).has("cadangan") ? "block" : "none";
+    setTimeout(check, fails ? 15000 : 60000);
   }
   check();
-  setInterval(check, 15000);
 })();
