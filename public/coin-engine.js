@@ -43,5 +43,5 @@ if (location.hostname.startsWith("yuki.")) {
   document.documentElement.append(frame);
 } else {
   // Muat modul tampilan dan permainan.
-  for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+  for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
 }
