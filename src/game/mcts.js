@@ -125,12 +125,27 @@ export class RemRoomDO extends Base {
     return top;
   }
 
+  // Geng Cupu: level = kemenangan beruntun pemain (0-9). Makin tinggi, makin sering dan makin dalam berpikir.
   async botMove(room, bot) {
-    if (room.gang !== "berbakat") return super.botMove(room, bot);
+    const cupu = room.gang === "cupu", level = cupu ? Math.min(9, room.cupuLevel || 0) : 9;
+    if (!room.gang) return super.botMove(room, bot);
+    if (cupu) {
+      if (level < 3) return super.botMove(room, bot);
+      if (Math.random() > level / 9) return this.clumsyMove(room, bot);
+      const text = level === 9 ? "Sekarang aku serius." : "Lho, kok aku mulai paham...";
+      for (const p of room.players) if (!p.bot) this.emitToUser(p.key, "botTalk", { name: bot.name, text });
+    }
     let choice = null;
-    try { choice = this.search(room, bot); } catch (e) { console.error("mcts", e); }
+    try { choice = this.search(room, bot, Math.round(ITERATIONS * (level / 9) ** 2)); } catch (e) { console.error("mcts", e); }
     if (!choice) return super.botMove(room, bot);
     if (!choice.move) return this.applyPass(room, bot, false);
     return this.applyPlay(room, bot, choice.move.cards);
+  }
+
+  // Langkah asal-asalan beserta balon teks dari mode Challenge.
+  async clumsyMove(room, bot) {
+    const level = room.cupuLevel;
+    room.cupuLevel = 0;
+    try { return await super.botMove(room, bot); } finally { room.cupuLevel = level; }
   }
 }
