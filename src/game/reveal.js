@@ -1,5 +1,5 @@
 // Kirim kartu penutup ke semua pemain sebelum hasil pertandingan.
-import { RemRoomDO as Base } from "./achievement.js";
+import { RemRoomDO as Base } from "./mcts.js";
 
 export class RemRoomDO extends Base {
   async finishMatch(room, winnerKey, reason, bombedKey = null) {
