@@ -27,6 +27,16 @@
     show(el("h2", "", "🏆 Leaderboard Rank"), el("div", "pm-wrap", "", table), btn("Tutup", hide, "btn-red"));
   }
 
+  // Achievement pemain, terlihat juga oleh orang lain.
+  const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris REM"], ["ossRem", "Oss REM"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card"], ["perfectCard", "Perfect Card"]];
+  function badges(a) {
+    if (!a) return [];
+    const got = FEATS.filter(([id]) => a.feats[id]).map(([id, name]) => `🏅 ${name} ×${a.feats[id]}`);
+    if (a.cupu) got.push("🏅 Menamatkan Geng Cupu");
+    if (a.berbakat) got.push(`🏅 Mengalahkan Geng Berbakat ×${a.berbakat}`);
+    return [el("div", "pm-stat", "", el("b", "", "Achievement"), el("div", "", `Tier tertinggi: ${a.best}`), ...(got.length ? got : ["Belum ada rekor lain"]).map((t) => el("div", "", t)))];
+  }
+
   // Isi profil, sama dengan tampilan profil sendiri.
   function body(p) {
     const head = [el("div", "pro-avatar", p.name.charAt(0).toUpperCase()), el("h3", "", p.name)];
@@ -37,7 +47,7 @@
     const stat = (label, value) => el("div", "pm-stat", label, el("b", "", String(value)));
     return [...head, el("div", "", `${p.tier} · ${p.points} poin`), el("div", "", `ID ${p.userId} · ${p.online ? "Online" : "Offline"}`), ring,
       el("div", "pm-grid", "", stat("Pertandingan", total), stat("Menang", p.wins), stat("Kalah", p.losses), stat("Kena BOM", p.bom),
-        stat("Persentase BOM", `${pct(p.bom)}%`), stat("Poin Rank", p.points), stat("Posisi Leaderboard", `#${p.position}`))];
+        stat("Persentase BOM", `${pct(p.bom)}%`), stat("Poin Rank", p.points), stat("Posisi Leaderboard", `#${p.position}`)), ...badges(p.achievement)];
   }
 
   function decorate() {

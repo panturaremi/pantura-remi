@@ -9,6 +9,18 @@ const gangOf = (name) => (PRO.includes(name) ? "Geng Berbakat" : CUPU.includes(n
 const isBotId = (id) => String(id).length < 6;
 
 export class RemRoomDO extends Base {
+  // Akun bot tidak bisa ditemukan lewat tambah teman.
+  async gate(ws, ev, ip) {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return super.gate(ws, ev, ip); }
+    const target = String(msg?.data?.targetUserId || "").trim();
+    if (msg?.event === "sendFriendRequest" && target && isBotId(target)) {
+      this.sendSocket(ws, { event: "gameError", data: "Player tidak ditemukan." });
+      return false;
+    }
+    return super.gate(ws, ev, ip);
+  }
+
   broadcastQueue() {
     if (!this.rankQueue.size) {
       clearTimeout(this.rankTimer);
@@ -80,10 +92,13 @@ export class RemRoomDO extends Base {
         const info = { userId: p.userId, name: p.username, tier: getRankTierInfo(p.rankPoints).name };
         if (isBotId(p.userId)) return this.sendSocket(ws, { event: "playerProfile", data: { ...info, bot: true, gang: gangOf(p.username) } });
         const bom = ((await this.state.storage.get("bombed_v1")) || {})[p.userId] || 0;
+        const record = await this.achievement(p.userId);
+        const { cupu, berbakat } = this.progress(p.userId);
         this.sendSocket(ws, { event: "playerProfile", data: {
           ...info, points: p.rankPoints, wins: p.wins, losses: p.losses, bom,
           position: rows.findIndex((x) => x.userId === p.userId) + 1,
           online: this.isUserOnline(this.norm(p.username)),
+          achievement: { best: getRankTierInfo(Math.max(record.peak, p.rankPoints)).name, feats: record.feats, cupu: !!cupu.done, berbakat: berbakat.wins },
         } });
       } catch (e) { console.error("room-board", e); }
     });
