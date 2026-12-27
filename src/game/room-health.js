@@ -1,9 +1,21 @@
-// Pemeriksaan Firebase. Saat mati, semua meja dibubarkan tanpa penalti.
+// Pemeriksaan Firebase dan penghematan read. Saat Firebase mati, semua meja dibubarkan tanpa penalti.
 import { RemRoomDO as Base } from "./reveal.js";
 
+const DAY = 24 * 60 * 60 * 1000;
+const CHECK_OK = 10 * 60 * 1000; // selama sehat cukup dicek tiap 10 menit (tiap cek = 1 read)
+const CHECK_FAIL = 20 * 1000;
+
 export class RemRoomDO extends Base {
+  // Salinan pemain dipakai sehari penuh. Daftar akun baru, ubah data, dan panel admin tetap memperbaruinya.
+  async fsGetPlayers(...args) {
+    const cache = this.playerCache;
+    if (cache?.at && Date.now() - cache.at < DAY) return cache.list;
+    return super.fsGetPlayers(...args);
+  }
+
   async healthy() {
-    if (Date.now() - (this.healthAt || 0) < 20000) return (this.healthFails || 0) < 2;
+    const wait = this.healthFails ? CHECK_FAIL : CHECK_OK;
+    if (Date.now() - (this.healthAt || 0) < wait) return (this.healthFails || 0) < 2;
     this.healthAt = Date.now();
     let ok = false;
     try {
@@ -11,7 +23,9 @@ export class RemRoomDO extends Base {
       const url = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/players?pageSize=1`;
       let timer;
       const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), 6000); });
-      ok = (await Promise.race([fetch(url), limit]).finally(() => clearTimeout(timer))).ok;
+      const res = await Promise.race([fetch(url), limit]).finally(() => clearTimeout(timer));
+      // Kuota habis (429) bukan mati: permainan tetap jalan memakai salinan di Cloudflare.
+      ok = res.ok || res.status === 429;
     } catch (e) { console.error("health", e); }
     this.healthFails = ok ? 0 : (this.healthFails || 0) + 1;
     if (this.healthFails === 2) await this.shutdownRooms();

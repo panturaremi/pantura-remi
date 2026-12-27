@@ -102,9 +102,11 @@
   }
   function profileTab() {
     const seg = document.querySelector(".pm .seg");
-    if (!seg || seg.querySelector(".ch-tab")) return;
-    const panel = seg.parentElement, tab = el("button", "ch-tab", "Challenge"), pane = el("div", "ch-pane");
+    // Ditandai lewat data, karena tombol Rank/Classic menimpa class semua tombol di baris ini.
+    if (!seg || seg.querySelector("[data-ch]")) return;
+    const panel = seg.parentElement, tab = el("button", "", "Challenge"), pane = el("div", "ch-pane");
     tab.type = "button";
+    tab.dataset.ch = "1";
     pane.style.cssText = "display:none;gap:8px";
     const show = (on) => {
       pane.style.display = on ? "grid" : "none";
