@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Kelola Store Pantura Remi</title>
+<style>
+body{margin:0;font:16px system-ui,sans-serif;background:#0b1220;color:#e5e7eb}
+main{max-width:720px;margin:auto;padding:14px;display:grid;gap:10px}
+h1{color:#ffd21a;text-align:center;margin:0;font-size:24px}
+input,textarea,button{box-sizing:border-box;width:100%;min-height:42px;border-radius:10px;border:1px solid #334155;background:#060d1c;color:#fff;padding:8px 12px;font:inherit}
+textarea{min-height:340px;font:13px/1.5 ui-monospace,monospace;white-space:pre;tab-size:2}
+button{background:#eab308;color:#111;font-weight:700;border:0}
+button.gray{background:#334155;color:#fff}button.red{background:#dc2626;color:#fff}
+.card{background:#111c31;border:1px solid #26364f;border-radius:14px;padding:12px;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+#msg{position:sticky;bottom:6px;text-align:center;color:#93c5fd}
+#demo{height:90px;border-radius:12px;background:#14532d;display:none}
+</style>
+</head>
+<body>
+<main><h1>Kelola Store</h1><div id="view" style="display:grid;gap:10px"></div><div id="demo" class="table"></div><div id="msg"></div></main>
+<script>
+const view = document.getElementById("view"), demo = document.getElementById("demo"), skin = document.head.appendChild(document.createElement("style"));
+let token = "", data = null;
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const btn = (text, fn, className = "") => el("button", { type: "button", textContent: text, onclick: fn, className });
+const say = (text) => { document.getElementById("msg").textContent = text; };
+async function api(path, body) {
+  const res = await fetch(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!out.ok) say(out.error || "Gagal. Buka halaman ini lewat subdomain store.");
+  return out;
+}
+
+const overlay = (text, background, frames) => `// ctx.by = nama pemain yang memakai efek
+const box = document.createElement("div");
+box.textContent = ${text};
+box.style.cssText = "position:fixed;inset:0;z-index:90;pointer-events:none;display:flex;" +
+  "align-items:center;justify-content:center;text-align:center;font:900 13vw system-ui;color:#fff;" +
+  "background:${background}";
+document.body.append(box);
+box.animate(${frames}, { duration: 1600, easing: "ease-out" });
+setTimeout(() => box.remove(), 1600);
+`;
+const FORMATS = {
+  rem: ["Efek REM", overlay('"⚡ REM!\\n" + ctx.by', "radial-gradient(circle,#ef444488,#0000 65%)", "[{ opacity: 0 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }, { opacity: 0 }]")],
+  oss: ["Efek Oss", '// ctx.rank = angka tris-nya. Hanya untuk Oss As? Tambahkan: if (ctx.rank !== "A") return;\n' + overlay('"👑 OSS " + ctx.rank', "radial-gradient(circle,#ffd21a88,#0000 65%)", '[{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.4)" }]')],
+  flush: ["Efek Seri Flush", "// ctx.len = jumlah kartu. Hanya 5 ke atas? Tambahkan: if (ctx.len < 5) return;\n" + overlay('"🌊 SERI FLUSH " + ctx.len', "linear-gradient(115deg,#0000 20%,#38bdf899,#a855f799,#0000 80%)", '[{ opacity: 0, transform: "translateX(-60%)" }, { opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(60%)" }]')],
+  papan: ["Papan meja", `// Kembalikan CSS. #tb = meja permainan.
+return \`
+  #tb, .table {
+    background: radial-gradient(ellipse, #1e3a8a, #0b1026) !important;
+  }
+\`;
+`],
+};
+
+function list() {
+  demo.style.display = "none";
+  skin.textContent = "";
+  const add = Object.entries(FORMATS).map(([trigger, [label, code]]) => btn("+ " + label, () => edit({ name: "", price: 1000, trigger }, code)));
+  const items = data.items.map((i) => btn(`${i.name} · ${i.price} koin${data.code[i.id] ? " · berkode" : " · bawaan"}`, () => edit(i, data.code[i.id] || ""), "gray"));
+  view.replaceChildren(el("div", { className: "card" }, el("b", { textContent: "Tambah item" }), el("div", { className: "row" }, ...add)),
+    el("div", { className: "card" }, el("b", { textContent: "Item di store" }), ...items));
+}
+
+function edit(item, code) {
+  say("");
+  const name = el("input", { placeholder: "Nama item", value: item.name, maxLength: 60 });
+  const price = el("input", { type: "number", min: 0, value: item.price });
+  const area = el("textarea", { value: code, spellcheck: false, placeholder: "Item bawaan: kosongkan untuk memakai efek aslinya." });
+  const trigger = item.trigger || (item.id?.startsWith("meja-") ? "papan" : "");
+  const kind = el("select", {}, ...Object.entries(FORMATS).map(([value, [textContent]]) => el("option", { value, textContent })));
+  kind.value = trigger || "rem";
+  kind.style.cssText = "width:100%;min-height:42px;border-radius:10px;background:#060d1c;color:#fff;border:1px solid #334155;padding:0 10px";
+  const check = () => {
+    try { return new Function("ctx", area.value); }
+    catch (e) { say("Kode salah: " + e.message); return null; }
+  };
+  const test = () => {
+    const fn = check();
+    if (!fn) return;
+    try {
+      const out = fn({ by: "Contoh", rank: "A", len: 5 });
+      if (kind.value === "papan") { demo.style.display = "block"; skin.textContent = String(out || "").replaceAll("#tb", "#demo"); }
+      say("Kode jalan.");
+    } catch (e) { say("Kode error: " + e.message); }
+  };
+  const save = async () => {
+    if (area.value && !check()) return;
+    const out = await api("/api/yuki/store", { id: item.id, name: name.value, price: price.value, trigger: kind.value, code: area.value });
+    if (out.ok) { await load(); say("Tersimpan. Pemain melihatnya setelah memuat ulang halaman."); }
+  };
+  const remove = btn("Hapus item", async () => {
+    if (!remove.dataset.sure) { remove.dataset.sure = 1; remove.textContent = "Yakin? Tekan lagi"; return; }
+    const out = await api("/api/yuki/store", { id: item.id, remove: true });
+    if (out.ok) { await load(); say("Item dihapus."); }
+  }, "red");
+  view.replaceChildren(el("div", { className: "card" }, el("label", { textContent: "Nama" }), name, el("label", { textContent: "Harga koin" }), price,
+    el("label", { textContent: "Jenis" }), kind, el("label", { textContent: "Kode JavaScript" }), area,
+    el("div", { className: "row" }, btn("Coba", test, "gray"), btn("Simpan", save)), ...(item.id ? [remove] : []), btn("Kembali", list, "gray")));
+}
+
+async function load() {
+  const out = await api("/api/yuki/store");
+  if (out.ok) { data = out; say(""); list(); }
+}
+
+const user = el("input", { placeholder: "Username admin", autocomplete: "username" });
+const pass = el("input", { type: "password", placeholder: "Password admin", autocomplete: "current-password" });
+view.append(el("div", { className: "card" }, user, pass, btn("Masuk", async () => {
+  const out = await api("/api/admin/login", { username: user.value, password: pass.value });
+  if (out.ok) { token = out.token; load(); }
+})));
+</script>
+</body>
+</html>

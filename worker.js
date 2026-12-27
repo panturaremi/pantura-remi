@@ -3,7 +3,7 @@ import { withStreak } from "./src/admin/panel-streak.js";
 import { handleAdminHttp } from "./src/admin/admin-routes.js";
 import { handleAuthHttp } from "./src/auth/auth-routes.js";
 import { RANK_TIERS } from "./src/game/rules.js";
-import { RemRoomDO } from "./src/game/room-health.js";
+import { RemRoomDO } from "./src/game/room-store.js";
 
 export { RemRoomDO };
 
@@ -40,7 +40,7 @@ export default {
     };
 
     // API admin hanya dilayani di subdomain khusus. Di alamat lain dianggap tidak ada.
-    const adminHost = url.hostname.startsWith("yuki.");
+    const adminHost = url.hostname.startsWith("yuki.") || url.hostname.startsWith("store.");
     const adminPath = /^\/api\/(admin|yuki)\//.test(url.pathname);
     if (adminPath && !adminHost) return new Response("Not Found", { status: 404, headers: cors });
 
