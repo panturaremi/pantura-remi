@@ -2,21 +2,30 @@
 import { RemRoomDO as Base } from "./room-guard.js";
 import { RANK_TIERS } from "./ranks.js";
 
+const NAME = /^[A-Za-z0-9\-_.+]{3,12}$/;
+const badName = "Username 3-12 karakter: huruf, angka, atau - _ . +";
+const badPass = "Password 6-16 karakter.";
+const validPass = (p) => { const n = String(p || "").trim().length; return n >= 6 && n <= 16; };
+const GREEN = { id: "meja-hijau", name: "Papan meja hijau (bawaan)", price: 0, type: "aksesoris" };
 const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris REM"], ["ossRem", "Oss REM"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card"], ["perfectCard", "Perfect Card"]];
 
 export class RemRoomDO extends Base {
   async berbakatResult(player, won) {
     await this.saveAchievement(player.userId, (a) => {
       a.gangs.berbakatStreak = won ? (a.gangs.berbakatStreak || 0) + 1 : 0;
+      a.gangs.berbakatBest = Math.max(a.gangs.berbakatBest || 0, a.gangs.berbakatStreak);
       if (a.gangs.berbakatStreak >= 3) a.gangs.berbakatDone = true;
     });
   }
 
   async finishMatch(room, winnerKey, ...rest) {
     // Bot Pro di Rank bukan Challenge.
-    const players = room.gang === "berbakat" && !room.pro ? room.players.filter((p) => !p.bot) : [];
+    const gang = room.pro ? null : room.gang, players = gang ? room.players.filter((p) => !p.bot) : [];
     const result = await super.finishMatch(room, winnerKey, ...rest);
-    for (const p of players) await this.berbakatResult(p, p.key === winnerKey);
+    for (const p of players) {
+      if (gang === "berbakat") await this.berbakatResult(p, p.key === winnerKey);
+      else await this.saveAchievement(p.userId, (a) => { a.gangs.cupuBest = Math.max(a.gangs.cupuBest || 0, this.progress(p.userId).cupu.streak); });
+    }
     return result;
   }
 
@@ -25,6 +34,57 @@ export class RemRoomDO extends Base {
     const result = await super.handleSurrender(room, playerKey, ...rest);
     if (player) await this.berbakatResult(player, false);
     return result;
+  }
+
+  // Meja hijau dimiliki semua akun; hanya satu papan meja yang terpasang.
+  async shop() {
+    await super.shop();
+    if (!this.items.some((i) => i.id === GREEN.id)) this.items.push(GREEN);
+  }
+
+  oneTable(bag) {
+    if (!bag.owned.includes(GREEN.id)) bag.owned.push(GREEN.id);
+    const last = bag.equipped.filter((i) => i.startsWith("meja-")).pop() || GREEN.id;
+    bag.equipped = [...bag.equipped.filter((i) => !i.startsWith("meja-")), last];
+    return bag;
+  }
+
+  bag(userId) {
+    const bag = super.bag(userId);
+    return bag.equipped.some((i) => i.startsWith("meja-")) && bag.owned.includes(GREEN.id) ? bag : this.oneTable(bag);
+  }
+
+  async saveBag(userId) {
+    this.oneTable(super.bag(userId));
+    return super.saveBag(userId);
+  }
+
+  // Aturan username dan password untuk akun baru dan ganti password.
+  async gate(ws, ev, ip) {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return true; }
+    const { event, data } = msg || {};
+    const deny = (text, type = "authError") => { this.sendSocket(ws, { event: type, data: text }); return false; };
+    if (event === "changePassword" && !validPass(data?.newPassword)) return deny(badPass, "gameError");
+    if (event !== "registerAccount" && event !== "registerSimple") return super.gate(ws, ev, ip);
+    const name = String(data?.username || "").trim();
+    if (!NAME.test(name)) return deny(badName);
+    if (!validPass(data?.password)) return deny(badPass);
+    if (event === "registerSimple") return super.gate(ws, ev, ip);
+    if (!this.allow(`reg:${this.norm(data?.email)}`, 5) || !this.allow(`reg-ip:${ip}`, 20)) return deny("Terlalu banyak percobaan. Coba lagi dalam 10 menit.");
+    await this.ensureLoaded();
+    if ((await this.fsGetPlayers(true)).some((x) => this.norm(x.username) === this.norm(name))) return deny("Username sudah dipakai.");
+    return true;
+  }
+
+  async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (request.method === "POST" && (path === "/api/auth/reset-password" || path === "/api/yuki/edit")) {
+      const body = await request.clone().json().catch(() => ({}));
+      const password = path === "/api/yuki/edit" ? body.password : body.newPassword;
+      if ((path !== "/api/yuki/edit" || password) && !validPass(password)) return Response.json({ ok: false, error: badPass }, { status: 400, headers: this.corsHeaders() });
+    }
+    return super.fetch(request);
   }
 
   async rewards(userId) {

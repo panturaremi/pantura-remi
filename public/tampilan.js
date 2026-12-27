@@ -33,7 +33,8 @@
     .ch.red .ch-bar i.on{background:#ef4444}
     .ch-note{font-size:12px;color:#9fb0cc}
     .ch-wr{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:#0006;font-size:13px}
-    .ch-wr b{color:#ffd21a;font-size:16px}` }));
+    .ch-wr b{color:#ffd21a;font-size:16px}
+    .ch .ch-help{width:26px;height:26px;min-height:0;padding:0;margin-left:8px;border-radius:50%;border:1px solid #9fb0cc;background:#0006;color:#fff;font-weight:900}` }));
 
   // Satu kartu per geng: angka besar, batang kemajuan, dan tombol lawan.
   function card(red, title) {
@@ -50,13 +51,36 @@
     return node;
   }
   const cupu = card(false, "Geng Cupu"), berbakat = card(true, "Geng Berbakat");
+  // Tombol ? di sebelah nama geng menjelaskan kekuatan botnya.
+  function help(node, text) {
+    const button = el("button", "ch-help", "?"), note = el("div", "ch-note", text);
+    button.type = "button";
+    note.style.display = "none";
+    button.onclick = () => { note.style.display = note.style.display ? "" : "none"; };
+    node.querySelector(".ch-top b").append(button);
+    node.querySelector(".ch-top").after(note);
+  }
+  help(cupu, "Jhonson, Edward, Victoria. Kekuatan mengikuti menang beruntun Anda. 0-2: sering asal jalan. 3-8: makin jarang salah dan mulai menghitung langkah, makin tinggi makin dalam. 9: berpikir penuh.");
+  help(berbakat, "Gojo, Newton, Admin. Selalu berpikir penuh sejak game pertama: mensimulasikan banyak kemungkinan sebelum melempar kartu.");
   cupu.set(0, 10, 10, "Menang beruntun untuk tamat");
-  berbakat.set(0, 0, 10, "Belum pernah dimainkan");
+  berbakat.set(0, 3, 3, "Menang beruntun untuk tamat");
 
-  // Winrate tertinggi lawan Geng Cupu (baru tercatat setelah 5 game).
-  const duel = el("div", "ch-wr"), best = el("b", "", "-"), info = el("span", "", "WR tertinggi (min. 5 game)");
-  duel.append(info, best);
-  cupu.append(duel);
+  // Rangkaian menang beruntun tertinggi yang pernah diraih.
+  const record3 = (node) => {
+    const row = el("div", "ch-wr"), value = el("b", "", "0");
+    row.append(el("span", "", "Menang beruntun tertinggi"), value);
+    node.append(row);
+    return value;
+  };
+  const bestCupu = record3(cupu), bestBerbakat = record3(berbakat);
+  const streaks = (d) => {
+    const g = d.gangs || {}, c = d.challenge.cupu, now = g.berbakatStreak || 0;
+    return {
+      cupu: Math.max(g.cupuBest || 0, c.streak, c.done ? 10 : 0),
+      berbakat: Math.max(g.berbakatBest || 0, now, g.berbakatDone ? 3 : 0),
+      now, done: !!g.berbakatDone,
+    };
+  };
   const ask = (ms) => setTimeout(() => {
     const ws = window.panturaWs;
     if (ws?.readyState === 1) ws.send(JSON.stringify({ event: "getAchievement" }));
@@ -66,18 +90,15 @@
   let record = null;
   function fill(pane) {
     if (!record) return pane.replaceChildren(el("div", "ch-note", "Memuat..."));
-    const d = record.gangs?.cupuDuel || { played: 0, wins: 0, best: null };
-    const c = record.challenge.cupu, b = record.challenge.berbakat;
+    const s = streaks(record), c = record.challenge.cupu;
     const box = (red, title, ...lines) => {
       const node = el("div", red ? "ch red" : "ch");
       node.append(el("b", "", title), ...lines.map((t) => el("div", "", t)));
       return node;
     };
     pane.replaceChildren(
-      box(false, "Geng Cupu", `WR tertinggi: ${d.best == null ? "- (min. 5 game)" : `${d.best}%`}`,
-        d.played ? `WR sekarang: ${Math.round((d.wins / d.played) * 100)}% (${d.wins} menang dari ${d.played} game)` : "WR sekarang: -",
-        c.done ? "🏅 Tamat 10 menang beruntun" : `Menang beruntun: ${c.streak}/10`),
-      box(true, "Geng Berbakat", `Menang ${b.wins} dari ${b.played} pertandingan`, `Winrate: ${b.played ? Math.round((b.wins / b.played) * 100) : 0}%`));
+      box(false, "Geng Cupu", `Menang beruntun tertinggi: ${s.cupu}`, c.done ? "🏅 Tamat 10 menang beruntun" : `Saat ini: ${c.streak}/10`),
+      box(true, "Geng Berbakat", `Menang beruntun tertinggi: ${s.berbakat}`, s.done ? "🏅 Tamat 3 menang beruntun" : `Saat ini: ${s.now}/3`));
   }
   function profileTab() {
     const seg = document.querySelector(".pm .seg");
@@ -111,15 +132,56 @@
     if (event === "achievementData") {
       record = data;
       document.querySelectorAll(".ch-pane").forEach(fill);
-      const d = data.gangs?.cupuDuel || { played: 0, wins: 0, best: null };
-      best.textContent = d.best == null ? "-" : `${d.best}%`;
-      info.textContent = d.played ? `WR tertinggi · sekarang ${Math.round((d.wins / d.played) * 100)}% dari ${d.played} game` : "WR tertinggi (min. 5 game)";
+      const x = streaks(data);
+      bestCupu.textContent = x.cupu;
+      bestBerbakat.textContent = x.berbakat;
+      berbakat.set(x.done ? 3 : x.now, 3, 3, x.done ? "🏅 Tamat!" : `${3 - x.now} kemenangan beruntun lagi untuk tamat`);
     }
     if (event !== "challengeData") return;
     ask(500);
     cupu.set(data.cupu.streak, 10, 10, data.cupu.done ? "🏅 Tamat!" : `${Math.max(0, 10 - data.cupu.streak)} kemenangan beruntun lagi untuk tamat`);
-    const { wins, played } = data.berbakat;
-    berbakat.set(wins, played, 10, played ? `Winrate ${Math.round((wins / played) * 100)}% dari ${played} pertandingan` : "Belum pernah dimainkan");
+  });
+
+  // Password di bawah 6 karakter wajib diganti setelah masuk.
+  const WEAK = "pantura_weakpw";
+  const store = (value) => { try { value ? localStorage.setItem(WEAK, "1") : localStorage.removeItem(WEAK); } catch {} };
+  const weak = () => { try { return localStorage.getItem(WEAK) === "1"; } catch { return false; } };
+  const nativeSend = WebSocket.prototype?.send;
+  let typedShort = false, gate = null, message = null;
+  if (nativeSend) WebSocket.prototype.send = function (text) {
+    if (String(text).includes('"loginAccount"')) typedShort = String(JSON.parse(text).data?.password || "").trim().length < 6;
+    return nativeSend.call(this, text);
+  };
+  const close = () => { gate?.remove(); gate = null; };
+  function force() {
+    if (gate) return;
+    gate = el("div", "pm-layer");
+    gate.style.cssText = "display:block;z-index:300";
+    const input = (placeholder) => Object.assign(el("input"), { type: "password", placeholder, maxLength: 16 });
+    const oldPass = input("Password lama"), newPass = input("Password baru (6-16)"), again = input("Ulangi password baru");
+    const save = el("button", "btn-gold", "Simpan password");
+    message = el("div", "ch-note", "");
+    save.onclick = () => {
+      const n = newPass.value.trim().length;
+      if (n < 6 || n > 16) return (message.textContent = "Password 6-16 karakter.");
+      if (newPass.value !== again.value) return (message.textContent = "Ulangi password tidak sama.");
+      window.panturaWs?.send(JSON.stringify({ event: "changePassword", data: { oldPassword: oldPass.value, newPassword: newPass.value } }));
+    };
+    const panel = el("div", "pm");
+    panel.append(el("h2", "", "Ganti password"), el("div", "", "Password Anda kurang dari 6 karakter. Ganti dulu untuk melanjutkan."), oldPass, newPass, again, save, message);
+    gate.append(panel);
+    document.body.append(gate);
+  }
+  window.addEventListener("pantura:ws-event", (e) => {
+    const { event, data } = e.detail;
+    if (event === "authSuccess") {
+      if (typedShort) store(true);
+      typedShort = false;
+      if (weak()) force();
+    }
+    if (event === "authError") close();
+    if (event === "accountUpdated" && gate) { store(false); close(); }
+    if (event === "gameError" && gate) message.textContent = data;
   });
 
   // Pindahkan tombol asli ke dalam kartu supaya fungsinya tetap sama.
