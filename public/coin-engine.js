@@ -35,6 +35,13 @@
   window.PanturaCoins = { get: readCoins, set: writeCoins, add: addCoins, spend: spendCoins };
 })();
 
+// Saat giliran sendiri, meja menulis "Giliran Kamu" (warna nama tetap).
+let myTurn = false;
+addEventListener("pantura:ws-event", (e) => {
+  const { event, data } = e.detail;
+  if (event === "gameState" && data.started) myTurn = data.turnUserId === data.myUserId;
+});
+
 // Nama achievement baru: Tris/Oss REM diganti Tris/Oss Ace di semua tampilan.
 function renameFeats(root) {
   const fix = () => {
@@ -42,6 +49,8 @@ function renameFeats(root) {
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const next = n.nodeValue.replace(/(Tris|Oss) REM/g, "$1 Ace");
       if (next !== n.nodeValue) n.nodeValue = next;
+      const name = myTurn && n.nodeValue === "Giliran " && n.parentElement.closest("#tb") && n.nextSibling;
+      if (name && name.textContent !== "Kamu") name.textContent = "Kamu";
     }
   };
   new MutationObserver(fix).observe(root, { childList: true, subtree: true, characterData: true });
