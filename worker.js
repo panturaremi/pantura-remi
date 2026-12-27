@@ -1,4 +1,5 @@
 import { YUKI_HTML } from "./src/admin/yuki-html.js";
+import { withStreak } from "./src/admin/panel-streak.js";
 import { handleAdminHttp } from "./src/admin/admin-routes.js";
 import { handleAuthHttp } from "./src/auth/auth-routes.js";
 import { RANK_TIERS } from "./src/game/rules.js";
@@ -10,7 +11,7 @@ const BUILD_VER = "pantura-remi-2026.12.26-r25";
 
 // Tambahan panel admin: Logout hanya tampil setelah masuk, tab Katalog disembunyikan.
 const ADMIN_EXTRA = '<button id="yk-out" onclick="location.reload()" style="display:none;position:fixed;top:8px;right:8px;width:auto;background:#dc2626;color:#fff">Logout</button><script>(function(){var out=document.getElementById("yk-out");function fix(){var login=document.querySelector("input[type=password]")&&!document.querySelector("#view .row");out.style.display=login?"none":"block";document.querySelectorAll("button").forEach(function(b){if(b.textContent==="Katalog")b.style.display="none"})}new MutationObserver(fix).observe(document.getElementById("view"),{childList:true,subtree:true});fix()})()</script></body>';
-const ADMIN_PAGE = YUKI_HTML.replace("</body>", () => ADMIN_EXTRA);
+const ADMIN_PAGE = withStreak(YUKI_HTML).replace("</body>", () => ADMIN_EXTRA);
 
 function buildForwardedHeaders(request, env) {
   const headers = new Headers(request.headers);

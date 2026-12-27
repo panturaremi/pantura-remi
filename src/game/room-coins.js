@@ -87,6 +87,31 @@ export class RemRoomDO extends Base {
     return super.fetch(request);
   }
 
+  // Ganti username. Semua data akun memakai ID, jadi yang berubah hanya nama dan hash password.
+  async rename(ws, meta, s, data) {
+    const fail = (text) => this.sendSocket(ws, { event: "renameError", data: text });
+    const name = String(data?.username || "").trim(), password = String(data?.password || "").trim();
+    if (!NAME.test(name)) return fail(badName);
+    if (!this.allow(`rename:${s.userId}`, 8)) return fail("Terlalu banyak percobaan. Coba lagi dalam 10 menit.");
+    if (this.findRoomByPlayerKey(meta.key)?.started) return fail("Selesaikan permainan dulu.");
+    if (this.renaming) return fail("Coba lagi sebentar.");
+    this.renaming = true;
+    try {
+      const players = await this.fsGetPlayers(true);
+      const acc = players.find((p) => p.userId === s.userId);
+      if (!acc || acc.passHash !== (await this.sha256(`${this.norm(acc.username)}:${password}`))) return fail("Password salah.");
+      if (players.some((p) => p.userId !== s.userId && this.norm(p.username) === this.norm(name))) return fail("Username sudah dipakai.");
+      const passHash = await this.sha256(`${this.norm(name)}:${password}`);
+      const ok = await this.fsPatchPlayer(acc.docId || acc.userId, { username: { stringValue: name }, passHash: { stringValue: passHash } }, ["username", "passHash"]);
+      if (!ok) return fail("Gagal menyimpan.");
+      this.lastPlayers = null;
+      this.sendSocket(ws, { event: "usernameChanged", data: { username: name } });
+      this.sessions.delete(meta.key);
+      this.markDirty();
+      await this.persist();
+    } finally { this.renaming = false; }
+  }
+
   async rewards(userId) {
     const a = await this.achievement(userId);
     const points = (await this.fsGetPlayers()).find((p) => p.userId === userId)?.rankPoints || 0;
@@ -123,11 +148,12 @@ export class RemRoomDO extends Base {
     ws.addEventListener("message", async (ev) => {
       try {
         const { event, data } = JSON.parse(ev.data);
-        if (event !== "getRewards" && event !== "claimReward") return;
+        if (!["getRewards", "claimReward", "changeUsername"].includes(event)) return;
         await this.ensureLoaded();
         const meta = this.wsMeta.get(ws);
         const s = meta?.key ? this.sessions.get(meta.key) : null;
         if (!s || s.sessionId !== sid) return;
+        if (event === "changeUsername") return await this.rename(ws, meta, s, data);
         if (event === "claimReward") await this.claim(s.userId, String(data?.id || ""));
         const items = await this.rewards(s.userId);
         await this.shop();
