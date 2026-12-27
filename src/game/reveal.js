@@ -1,4 +1,4 @@
-// Lapisan teratas: cache data pemain di Cloudflare, Tris/Oss Ace, seri As waru, kartu penutup, leaderboard, Challenge.
+// Lapisan teratas: cache data pemain di Cloudflare, aturan Forth, Tris/Oss Ace, seri As waru, kartu penutup, leaderboard, Challenge.
 import { RemRoomDO as Base } from "./room-coins.js";
 import { RemRoomDO as Forth } from "./forth-rem.js";
 
@@ -73,14 +73,21 @@ export class RemRoomDO extends Base {
     return response;
   }
 
-  // Giliran bebas boleh membuang kombinasi apa pun, termasuk kartu 2.
+  startRoomGame(room, opts) {
+    room.remSeq = 0;
+    return super.startRoomGame(room, opts);
+  }
+
   canBeat(combo, lastPlay, room) {
     const active = room?.players?.[room.turnIdx];
+    // Forth hanya untuk membalas REM pertama milik lawan.
+    if (combo?.type === "FOUR" && !(active && room.remActive && room.remHolderKey !== active.key && (room.remSeq || 0) <= 1)) return false;
+    // Giliran bebas boleh membuang kombinasi apa pun selain Forth, termasuk kartu 2.
     if (active && room.freeDiscardForKey === active.key && !room.requireThreeDiamond) return true;
     return super.canBeat(combo, lastPlay, room);
   }
 
-  // Setelah kombinasi tanpa lawan, pelempar wajib langsung jalan lagi dengan giliran bebas.
+  // Menghitung REM, lalu memberi giliran bebas lagi setelah kombinasi tanpa lawan.
   async applyPlay(room, player, picked) {
     const combo = this.classifyCombo(picked);
     const before = (room.hands?.[player.key] || []).length;
@@ -88,7 +95,13 @@ export class RemRoomDO extends Base {
     this.lastCombo = combo;
     const result = await super.applyPlay(room, player, picked);
     const left = (room.hands?.[player.key] || []).length;
-    if (rem || !unbeatable(combo) || !room.started || !left || left >= before) return result;
+    if (left >= before) return result;
+    if (combo?.type === "SINGLE" && picked[0]?.rank === "2" && room.remActive && room.remHolderKey === player.key) {
+      room.remSeq = (room.remSeq || 0) + 1;
+      this.markDirty();
+      await this.persist();
+    }
+    if (rem || !unbeatable(combo) || !room.started || !left) return result;
     const idx = room.players.findIndex((p) => p.key === player.key);
     if (room.turnIdx === idx && room.freeDiscardForKey === player.key && !room.lastPlay) return result;
     Object.assign(room, { lastPlay: null, passCount: 0, remActive: false, remHolderKey: null, freeDiscardForKey: player.key, turnIdx: idx, turnDeadline: Date.now() + 25000 });
