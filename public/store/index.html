@@ -34,7 +34,24 @@ async function api(path, body) {
   return out;
 }
 
-const overlay = (text, background, frames) => `// ctx.by = nama pemain yang memakai efek
+// Suara dibuat langsung oleh browser: [nada (Hz), mulai (detik)].
+const sound = (wave, notes) => `
+// Suara: ubah nada, waktu, jenis gelombang (sine, square, sawtooth, triangle), atau volume.
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+${notes}.forEach(([nada, mulai]) => {
+  const osc = audio.createOscillator(), vol = audio.createGain(), t = audio.currentTime + mulai;
+  osc.type = "${wave}";
+  osc.frequency.value = nada;
+  vol.gain.setValueAtTime(0.2, t);
+  vol.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  osc.connect(vol).connect(audio.destination);
+  osc.start(t);
+  osc.stop(t + 0.35);
+});
+setTimeout(() => audio.close(), 2000);
+`;
+
+const overlay = (text, background, frames, noise) => `// ctx.by = nama pemain yang memakai efek
 const box = document.createElement("div");
 box.textContent = ${text};
 box.style.cssText = "position:fixed;inset:0;z-index:90;pointer-events:none;display:flex;" +
@@ -43,11 +60,11 @@ box.style.cssText = "position:fixed;inset:0;z-index:90;pointer-events:none;displ
 document.body.append(box);
 box.animate(${frames}, { duration: 1600, easing: "ease-out" });
 setTimeout(() => box.remove(), 1600);
-`;
+${noise}`;
 const FORMATS = {
-  rem: ["Efek REM", overlay('"⚡ REM!\\n" + ctx.by', "radial-gradient(circle,#ef444488,#0000 65%)", "[{ opacity: 0 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }, { opacity: 0 }]")],
-  oss: ["Efek Oss", '// ctx.rank = angka tris-nya. Hanya untuk Oss As? Tambahkan: if (ctx.rank !== "A") return;\n' + overlay('"👑 OSS " + ctx.rank', "radial-gradient(circle,#ffd21a88,#0000 65%)", '[{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.4)" }]')],
-  flush: ["Efek Seri Flush", "// ctx.len = jumlah kartu. Hanya 5 ke atas? Tambahkan: if (ctx.len < 5) return;\n" + overlay('"🌊 SERI FLUSH " + ctx.len', "linear-gradient(115deg,#0000 20%,#38bdf899,#a855f799,#0000 80%)", '[{ opacity: 0, transform: "translateX(-60%)" }, { opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(60%)" }]')],
+  rem: ["Efek REM", overlay('"⚡ REM!\\n" + ctx.by', "radial-gradient(circle,#ef444488,#0000 65%)", "[{ opacity: 0 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }, { opacity: 0 }]", sound("sawtooth", "[[180, 0], [120, 0.15], [70, 0.3]]"))],
+  oss: ["Efek Oss", '// ctx.rank = angka tris-nya. Hanya untuk Oss As? Tambahkan: if (ctx.rank !== "A") return;\n' + overlay('"👑 OSS " + ctx.rank', "radial-gradient(circle,#ffd21a88,#0000 65%)", '[{ opacity: 0, transform: "scale(.3)" }, { opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.4)" }]', sound("triangle", "[[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36]]"))],
+  flush: ["Efek Seri Flush", "// ctx.len = jumlah kartu. Hanya 5 ke atas? Tambahkan: if (ctx.len < 5) return;\n" + overlay('"🌊 SERI FLUSH " + ctx.len', "linear-gradient(115deg,#0000 20%,#38bdf899,#a855f799,#0000 80%)", '[{ opacity: 0, transform: "translateX(-60%)" }, { opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(60%)" }]', sound("sine", "[[392, 0], [494, 0.08], [587, 0.16], [740, 0.24], [880, 0.32]]"))],
   papan: ["Papan meja", `// Kembalikan CSS. #tb = meja permainan.
 return \`
   #tb, .table {

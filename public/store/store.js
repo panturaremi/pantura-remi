@@ -8,30 +8,59 @@
     .fx{position:fixed;inset:0;z-index:90;pointer-events:none;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13vw;text-align:center;animation:fx 1.8s ease-out forwards}
     .fx-oss-ace{color:#ffd21a;background:radial-gradient(circle,#ffd21a66,#0000 65%);text-shadow:0 0 30px #b45309}
     .fx-flush{color:#fff;background:linear-gradient(115deg,#0000 20%,#38bdf899 40%,#a855f799 55%,#f4729999 70%,#0000 85%);text-shadow:0 0 30px #1d4ed8}
-    @keyframes fx{0%{opacity:0;transform:scale(.3)}20%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.4)}}`));
+    @keyframes fx{0%{opacity:0;transform:scale(.3)}20%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.4)}}
+    .pm-layer.toko-layer{padding:0}
+    .pm.toko{max-width:760px;min-height:100%;box-sizing:border-box;border:0;border-radius:0;padding:20px 16px 32px;gap:18px;align-content:start;text-align:left}
+    .toko-atas{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    .toko-atas h2{font-size:28px}
+    .toko-koin{padding:8px 14px;border-radius:999px;border:1px solid #eab308;color:#ffd21a;font-weight:800;white-space:nowrap}
+    .toko-jumlah{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .toko-jumlah div{padding:12px;border-radius:14px;background:#0006;text-align:center;font-size:13px;color:#9fb0cc}
+    .toko-jumlah b{display:block;font-size:26px;color:#fff}
+    .toko-tab{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .toko-rak{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+    .toko-item{display:grid;gap:10px;align-content:space-between;padding:14px;border-radius:18px;background:#17243d;border:1px solid #26364f;text-align:center}
+    .toko-item.dipakai{border-color:#22c55e}
+    .toko-gambar{height:84px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:40px;background:radial-gradient(circle,#2b3a55,#0f1a2e)}
+    .toko-pesan{padding:14px;border-radius:14px;background:#14532d;display:grid;gap:10px;text-align:center}`));
   const skin = el("style"); document.head.append(skin);
   let view = "", tab = "efek", shop = null;
 
   const kind = (item) => (item.type === "aksesoris" ? "aksesoris" : "efek");
+  const icon = (item) => (item.id === "meja-hijau" ? "🟩" : item.id === "meja-coklat" ? "🟫" : kind(item) === "aksesoris" ? "🎨" : item.type === "sound" || item.trigger === "rem" ? "⚡" : item.id === "fx-flush" || item.trigger === "flush" ? "🌊" : "👑");
+  const div = (cls, ...kids) => { const n = el("div", "", ...kids); n.className = cls; return n; };
+  const close = () => { view = ""; layer.style.display = "none"; layer.classList.remove("toko-layer"); };
+
   function draw() {
     if (!view || !shop) return;
-    const items = shop.items.filter((i) => kind(i) === tab && (view === "store" || shop.owned.includes(i.id)));
+    const store = view === "store";
+    const owned = shop.items.filter((i) => shop.owned.includes(i.id));
+    // Papan meja bawaan tidak dihitung sebagai barang yang dibeli.
+    const bought = owned.filter((i) => i.id !== "meja-hijau").length;
+    const items = shop.items.filter((i) => kind(i) === tab && (store || shop.owned.includes(i.id)));
     const cards = items.map((i) => {
-      const owned = shop.owned.includes(i.id), on = shop.equipped.includes(i.id);
-      const action = view === "store"
-        ? btn(owned ? "Sudah dimiliki" : `Beli ${i.price} koin`, () => send("buyItem", { id: i.id }), owned ? "" : "btn-gold")
-        : btn(on ? "Lepas" : "Pakai", () => send("equipItem", { id: i.id }), on ? "" : "btn-gold");
-      const card = el("div", "", el("b", i.name), action); card.className = "pm-stat"; card.style.cssText = "display:grid;gap:8px";
-      return card;
+      const has = shop.owned.includes(i.id), on = shop.equipped.includes(i.id);
+      const action = !store ? btn(on ? "Lepas" : "Pakai", () => send("equipItem", { id: i.id }), on ? "" : "btn-gold")
+        : has ? btn("✅ Ada di Backpack", () => open("bag", kind(i)))
+        : btn(`Beli ${i.price} koin`, () => send("buyItem", { id: i.id }), "btn-gold");
+      return div(!store && on ? "toko-item dipakai" : "toko-item", div("toko-gambar", icon(i)), el("b", i.name), action);
     });
-    const tabs = el("div", "", ...[["efek", "Efek Kartu"], ["aksesoris", "Aksesoris"]].map(([key, name]) => btn(name, () => { tab = key; draw(); }, tab === key ? "btn-gold" : "")));
-    tabs.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:6px";
+    const tabs = div("toko-tab", ...[["efek", "Efek Kartu"], ["aksesoris", "Aksesoris"]].map(([key, name]) => btn(name, () => { tab = key; draw(); }, tab === key ? "btn-gold" : "")));
+    const count = (label, n) => div("", el("b", String(n)), label);
     const hint = tab === "efek" ? "Efek kartu terlihat oleh semua pemain." : "Aksesoris hanya terlihat oleh Anda.";
-    const panel = el("div", "", el("h2", view === "store" ? "Store" : "Backpack"), el("div", `Koin: ${shop.coins}`), tabs, el("small", hint),
-      ...(cards.length ? cards : [el("div", "Belum ada item.")]), el("div", shop.message || ""), btn("Tutup", () => { view = ""; layer.style.display = "none"; }, "btn-red"));
-    panel.className = "pm"; layer.replaceChildren(panel); layer.style.display = "block";
+    const extra = [];
+    if (store && shop.message?.startsWith("Berhasil")) extra.push(div("toko-pesan", "Berhasil dibeli! Barang ini bisa digunakan di Backpack.", btn("Buka Backpack", () => open("bag", tab), "btn-gold")));
+    else if (shop.message) extra.push(el("div", shop.message));
+    const panel = div("pm toko",
+      div("toko-atas", el("h2", store ? "🛒 Store" : "🎒 Backpack"), div("toko-koin", `🪙 ${shop.coins}`)),
+      div("toko-jumlah", count("Barang dibeli", bought), count("Isi Backpack", owned.length)),
+      tabs, el("small", hint), ...extra,
+      cards.length ? div("toko-rak", ...cards) : el("div", "Belum ada item."),
+      btn("Tutup", close, "btn-red"));
+    const top = layer.scrollTop;
+    layer.replaceChildren(panel); layer.classList.add("toko-layer"); layer.style.display = "block"; layer.scrollTop = top;
   }
-  const open = (name) => { view = name; tab = "efek"; draw(); send("getShop"); };
+  const open = (name, at = "efek") => { view = name; tab = at; if (shop) shop.message = ""; draw(); layer.scrollTop = 0; send("getShop"); };
 
   document.addEventListener("click", (e) => {
     if (e.target.closest?.("button")?.textContent.trim() !== "Store") return;
