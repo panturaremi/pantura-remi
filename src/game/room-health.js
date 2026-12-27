@@ -19,6 +19,31 @@ export class RemRoomDO extends Base {
     return a;
   }
 
+  // Waktu pertama kali sebuah achievement didapat disimpan di gangs.at (ikut terkirim ke akun dan admin).
+  async saveAchievement(userId, change) {
+    return super.saveAchievement(userId, (a) => {
+      const before = { ...a.feats };
+      change(a);
+      for (const id of Object.keys(a.feats)) if (a.feats[id] && !before[id]) (a.gangs.at ||= {})[id] ||= Date.now();
+    });
+  }
+
+  async tamat(userId) {
+    return { cupu: !!this.progress(userId).cupu.done, berbakat: !!(await this.achievement(userId)).gangs.berbakatDone };
+  }
+
+  async finishMatch(room, ...rest) {
+    const players = room.players.filter((p) => !p.bot), before = new Map();
+    for (const p of players) before.set(p.userId, await this.tamat(p.userId));
+    const result = await super.finishMatch(room, ...rest);
+    for (const p of players) {
+      const old = before.get(p.userId), now = await this.tamat(p.userId);
+      const fresh = ["cupu", "berbakat"].filter((id) => now[id] && !old[id]);
+      if (fresh.length) await this.saveAchievement(p.userId, (a) => { for (const id of fresh) (a.gangs.at ||= {})[id] ||= Date.now(); });
+    }
+    return result;
+  }
+
   // Salinan pemain dipakai sehari penuh. Daftar akun baru, ubah data, dan panel admin tetap memperbaruinya.
   async fsGetPlayers(...args) {
     // Setelah server restart, ambil salinan dari penyimpanan dulu supaya tidak membaca Firebase lagi.
