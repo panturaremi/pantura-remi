@@ -35,13 +35,29 @@
   window.PanturaCoins = { get: readCoins, set: writeCoins, add: addCoins, spend: spendCoins };
 })();
 
+// Nama achievement baru: Tris/Oss REM diganti Tris/Oss Ace di semua tampilan.
+function renameFeats(root) {
+  const fix = () => {
+    const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const next = n.nodeValue.replace(/(Tris|Oss) REM/g, "$1 Ace");
+      if (next !== n.nodeValue) n.nodeValue = next;
+    }
+  };
+  new MutationObserver(fix).observe(root, { childList: true, subtree: true, characterData: true });
+  fix();
+}
+
 // Subdomain admin menampilkan panel di halaman depan; alamat lain memuat game.
 if (location.hostname.startsWith("yuki.")) {
   document.head.append(Object.assign(document.createElement("meta"), { name: "robots", content: "noindex, nofollow" }));
   const frame = Object.assign(document.createElement("iframe"), { src: "/api/admin/panel", title: "Admin" });
   frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2147483647";
+  frame.onload = () => renameFeats(frame.contentDocument.body);
   document.documentElement.append(frame);
 } else {
+  if (document.body) renameFeats(document.body);
+  else addEventListener("DOMContentLoaded", () => renameFeats(document.body));
   // Muat modul tampilan dan permainan.
   for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
 }

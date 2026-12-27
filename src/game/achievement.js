@@ -11,7 +11,16 @@ function cupuDuel(a, won) {
 
 export class RemRoomDO extends Base {
   async achievement(userId) {
-    return (await this.state.storage.get(`ach:${userId}`)) || { peak: 0, feats: {}, gangs: {} };
+    const a = (await this.state.storage.get(`ach:${userId}`)) || { peak: 0, feats: {}, gangs: {} };
+    // Id trisRem/ossRem sekarang berarti Tris Ace/Oss Ace: hitungan lama (kartu 2) dihapus sekali.
+    if (!a.aceReset) {
+      const old = a.feats.trisRem || a.feats.ossRem;
+      delete a.feats.trisRem;
+      delete a.feats.ossRem;
+      a.aceReset = true;
+      if (old) await this.state.storage.put(`ach:${userId}`, a);
+    }
+    return a;
   }
 
   async saveAchievement(userId, change) {
@@ -47,8 +56,8 @@ export class RemRoomDO extends Base {
     if (!combo || !real || (room.hands?.[player.key] || []).length >= before) return result;
     const ids = [];
     if (combo.type === "STRAIGHT_FLUSH" && combo.len >= 5) ids.push("flush5");
-    if (combo.type === "TRIPLE" && combo.rank === "2") ids.push("trisRem");
-    if (combo.type === "FULL_HOUSE" && combo.rank === "2") ids.push("ossRem");
+    if (combo.type === "TRIPLE" && combo.rank === "A") ids.push("trisRem");
+    if (combo.type === "FULL_HOUSE" && combo.rank === "A") ids.push("ossRem");
     if (combo.type === "FOUR" && combo.rank === "A") ids.push("forthAce");
     if (combo.type === "FOUR" && combo.rank === "2") ids.push("forthRem");
     await this.unlock(real, ...ids);
