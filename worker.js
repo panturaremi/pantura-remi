@@ -96,7 +96,8 @@ export default {
     }
 
     if (env.ASSETS) {
-      const assetRes = await env.ASSETS.fetch(request);
+      // /login memakai halaman game yang sama.
+      const assetRes = await env.ASSETS.fetch(url.pathname === "/login" ? new Request(new URL("/", url), request) : request);
       if (assetRes.status !== 404) {
         const h = new Headers(assetRes.headers);
         h.set("Cache-Control", "no-store, no-cache, must-revalidate");

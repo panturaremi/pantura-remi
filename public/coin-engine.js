@@ -41,7 +41,31 @@ if (location.hostname.startsWith("yuki.")) {
   const frame = Object.assign(document.createElement("iframe"), { src: "/api/admin/panel", title: "Admin" });
   frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2147483647";
   document.documentElement.append(frame);
+} else if (location.hostname.startsWith("info.")) {
+  // Subdomain info hanya berisi halaman statis.
+  window.stop();
+  location.replace("/info/");
 } else {
+  // Sudah login: langsung menu utama. Belum login: halaman login di /login.
+  let session = {};
+  try { session = JSON.parse(localStorage.getItem("pantura_session")) || {}; } catch {}
+  const root = document.documentElement;
+  const go = (path) => { if (location.pathname !== path) history.replaceState(null, "", path + location.search); };
+  go(session.username ? "/" : "/login");
+  if (session.username) root.classList.add("punya-sesi");
+  document.head.append(Object.assign(document.createElement("style"), { textContent: "html.punya-sesi .ov{display:none!important}" }));
+  window.addEventListener("pantura:ws-event", (e) => {
+    const { event } = e.detail;
+    if (event === "authSuccess") go("/");
+    if (event === "authError" || event === "accountBanned") { root.classList.remove("punya-sesi"); go("/login"); }
+  });
+  // Tanda "Menghubungkan" cukup kecil di bawah, tidak menutupi menu.
+  new MutationObserver((changes) => {
+    for (const node of changes.flatMap((c) => [...c.addedNodes])) {
+      if (node.textContent === "Menghubungkan...") node.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:200;padding:8px 16px;border-radius:999px;background:#000c;color:#ffd21a;font:700 13px system-ui;pointer-events:none";
+    }
+  }).observe(document.body, { childList: true });
+
   // Muat modul tampilan dan permainan.
   for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js", "/akun.js", "/maintenance.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
   // Nama achievement baru di semua layar.
