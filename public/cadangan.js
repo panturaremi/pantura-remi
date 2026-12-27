@@ -6,7 +6,8 @@
   const btn = (text, fn, on) => { const b = el("button", text, `margin:4px;padding:10px 14px;border-radius:10px;border:0;font-weight:700;width:auto;background:${on ? "#eab308" : "#e2e8f0"};color:#0b1524`); b.type = "button"; b.onclick = fn; return b; };
   const open = el("button", "🛟 Server bermasalah? Mode Cadangan", "display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:9998;padding:12px;border:0;border-radius:12px;background:#eab308;color:#0b1524;font-weight:800");
   const layer = el("div", "", "display:none;position:fixed;inset:0;z-index:9999;overflow:auto;padding:16px;background:#0f5132;color:#fff;text-align:center");
-  document.body.append(open, layer);
+  const down = el("div", "", "display:none;position:fixed;left:12px;right:12px;top:12px;z-index:9997;padding:14px;border-radius:12px;background:#dc2626;color:#fff;text-align:center;font-weight:800;pointer-events:none");
+  document.body.append(open, layer, down);
 
   let session = null, game = null, picked = new Set(), error = "", busy = false, timer = null;
   try { session = JSON.parse(sessionStorage.getItem(KEY)); } catch {}
@@ -85,12 +86,14 @@
     if (session) send("state");
   };
 
-  // Tombol muncul setelah dua kali pemeriksaan gagal berturut-turut.
+  // Peringatan dan tombol muncul setelah dua kali pemeriksaan gagal berturut-turut.
   // Selama sambungan game hidup, tidak ada permintaan tambahan supaya kuota Worker hemat.
-  let fails = 0;
+  let fails = 0, next;
   async function check() {
+    clearTimeout(next);
+    if (document.hidden) { next = setTimeout(check, 10000); return; }
     let ok = window.panturaWs?.readyState === 1;
-    if (!ok && !document.hidden) {
+    if (!ok) {
       try {
         const stop = new AbortController();
         setTimeout(() => stop.abort(), 6000);
@@ -98,8 +101,13 @@
       } catch { ok = false; }
     }
     fails = ok ? 0 : fails + 1;
+    down.textContent = navigator.onLine === false ? "📶 Internet Anda terputus." : "⚠️ Server sedang tidak bisa diakses. Mencoba menyambung lagi...";
+    down.style.display = fails >= 2 ? "block" : "none";
     open.style.display = fails >= 2 || new URLSearchParams(location.search).has("cadangan") ? "block" : "none";
-    setTimeout(check, fails ? 15000 : 60000);
+    // Tanpa sambungan game (belum masuk akun), server cukup diperiksa semenit sekali.
+    next = setTimeout(check, fails ? 10000 : window.panturaWs ? 10000 : 60000);
   }
+  addEventListener("offline", check);
+  addEventListener("online", check);
   check();
 })();
