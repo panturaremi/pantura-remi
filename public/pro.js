@@ -28,7 +28,7 @@
   }
 
   // Achievement pemain, terlihat juga oleh orang lain.
-  const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris REM"], ["ossRem", "Oss REM"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card"], ["perfectCard", "Perfect Card"]];
+  const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris Ace"], ["ossRem", "Oss Ace"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card"], ["perfectCard", "Perfect Card"]];
   function badges(a) {
     if (!a) return [];
     const got = FEATS.filter(([id]) => a.feats[id]).map(([id, name]) => `🏅 ${name} ×${a.feats[id]}`);
