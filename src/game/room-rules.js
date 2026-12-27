@@ -8,16 +8,11 @@ const unbeatable = (c) =>
   ((c?.type === "STRAIGHT" || c?.type === "STRAIGHT_FLUSH") && c.cards.some((x) => x.id === "A♠"));
 
 export class RemRoomDO extends Base {
-  // Yang lain otomatis lewat, sehingga pemain ini langsung jalan lagi.
+  // Pemain ini langsung jalan lagi, tanpa memutar giliran.
   async applyPlay(room, player, picked) {
     const combo = this.classifyCombo(picked);
     const result = await super.applyPlay(room, player, picked);
-    if (room.remActive || !unbeatable(combo)) return result;
-    for (let i = 1; i < room.players.length; i++) {
-      const next = room.players[room.turnIdx];
-      if (!room.started || room.finished || !room.lastPlay || next.key === player.key || !(room.hands?.[player.key] || []).length) break;
-      await this.applyPass(room, next, false);
-    }
+    if (!room.remActive && unbeatable(combo)) await this.grantFree(room, player);
     return result;
   }
 

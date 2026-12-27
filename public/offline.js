@@ -42,7 +42,7 @@
     const bomb = !G.noBomb && isBomb(c);
     if (last.type === "SINGLE" && last.rank === "2") return (c.type === "SINGLE" && c.rank === "2") || bomb;
     if (c.type === "SINGLE" && last.type === "SINGLE") return c.rank === "2" ? c.top > last.top : c.suit === last.suit && c.top > last.top;
-    if (last.type === "STRAIGHT" && c.type === "STRAIGHT_FLUSH") return c.len >= last.len && c.top > last.top;
+    if (last.type === "STRAIGHT" && c.type === "STRAIGHT_FLUSH") return c.len === last.len && c.top > last.top;
     // Tris dan Oss: 2 paling rendah, As paling tinggi.
     if (c.type === last.type && (c.type === "TRIPLE" || c.type === "FULL_HOUSE")) return SERIES.indexOf(c.rank) > SERIES.indexOf(last.rank);
     return c.type === last.type && c.len === last.len && c.top > last.top;

@@ -50,9 +50,19 @@ export class RemRoomDO extends Base {
     }
     if (!super.canBeat(combo, lastPlay, room)) return false;
     if (room?.remActive || free) return true;
-    // Seri biasa hanya bisa dilawan seri flush yang lebih tua (angka, lalu kembang).
+    // Seri biasa hanya bisa dilawan seri flush yang jumlah kartunya sama dan lebih tua (angka, lalu kembang).
     if (lastPlay?.type !== "STRAIGHT" || combo.type !== "STRAIGHT_FLUSH") return true;
-    return highest(combo) > highest(lastPlay);
+    return combo.len === lastPlay.len && highest(combo) > highest(lastPlay);
+  }
+
+  // Giliran bebas langsung, tanpa memutar pemain lain (tidak ada suara lewat).
+  async grantFree(room, player) {
+    const seat = room.players.findIndex((p) => p.key === player.key);
+    if (!room.started || room.finished || seat < 0 || !room.lastPlay || !(room.hands?.[player.key] || []).length) return;
+    Object.assign(room, { turnIdx: seat, lastPlay: null, lastLeaderKey: null, passCount: 0, freeDiscardForKey: player.key, turnDeadline: Date.now() + 25000 });
+    this.markDirty();
+    await this.persist();
+    await this.broadcastRoomState(room);
   }
 
   startRoomGame(room, opts) {
@@ -75,10 +85,7 @@ export class RemRoomDO extends Base {
   async applyPlay(room, player, picked) {
     const hangus = room.noBomb;
     const result = await super.applyPlay(room, player, picked);
-    if (!hangus || picked.length !== 1 || picked[0].rank !== "2") return result;
-    for (let i = 1; i < room.players.length && room.remActive && room.remHolderKey === player.key && room.lastPlay && (room.hands?.[player.key] || []).length; i++) {
-      await this.applyPass(room, room.players[room.turnIdx], false);
-    }
+    if (hangus && picked.length === 1 && picked[0].rank === "2" && room.remActive && room.remHolderKey === player.key) await this.grantFree(room, player);
     return result;
   }
 

@@ -61,6 +61,12 @@
     }, 120);
   }
 
+  // Di jendela hasil cukup satu tombol main lagi (yang terakhir ditambahkan).
+  new MutationObserver(() => {
+    const again = [...document.querySelectorAll("#tb .sheet2 button")].filter((b) => /^(Main lagi|Lawan lagi|Rematch)/.test(b.textContent));
+    again.slice(0, -1).forEach((b) => b.remove());
+  }).observe(document.body, { childList: true, subtree: true });
+
   window.addEventListener("pantura:ws-event", (e) => {
     const { event, data } = e.detail;
     if (event === "botTalk") bubble(data);
