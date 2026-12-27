@@ -3,7 +3,7 @@ import { withStreak } from "./src/admin/panel-streak.js";
 import { handleAdminHttp } from "./src/admin/admin-routes.js";
 import { handleAuthHttp } from "./src/auth/auth-routes.js";
 import { RANK_TIERS } from "./src/game/rules.js";
-import { RemRoomDO } from "./src/game/reveal.js";
+import { RemRoomDO } from "./src/game/room-health.js";
 
 export { RemRoomDO };
 
