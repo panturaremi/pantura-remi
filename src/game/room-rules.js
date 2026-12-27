@@ -58,6 +58,8 @@ export class RemRoomDO extends Base {
   }
 
   emitToUser(key, event, data) {
+    // Kartu tertua ikut di data hasil, bukan pesan terpisah.
+    if (event === "gameEndedDelayed" && data?.summary) data = { ...data, summary: data.summary.map((s) => ({ ...s, oldest: this.oldestNow?.[s.name] || "-" })) };
     if (event === "gameError" && this.openingBlocked === key) data = "Awal game wajib 1 kartu (3♦)!";
     if (event === "gameError") this.openingBlocked = null;
     return super.emitToUser(key, event, data);
@@ -69,7 +71,7 @@ export class RemRoomDO extends Base {
       const top = [...(room.hands?.[p.key] || [])].sort((a, b) => b.power - a.power)[0];
       oldest[p.name] = top?.id || "-";
     }
-    for (const p of room.players) if (!p.bot) this.emitToUser(p.key, "oldest", oldest);
+    this.oldestNow = oldest;
     return super.finishMatch(room, ...rest);
   }
 }

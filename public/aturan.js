@@ -7,7 +7,7 @@
   let reset = false, oldest = {}, players = [];
   window.addEventListener("pantura:ws-event", (e) => {
     const { event, data } = e.detail;
-    if (event === "oldest") oldest = data;
+    if (event === "gameEndedDelayed" && data.summary?.[0]?.oldest) oldest = Object.fromEntries(data.summary.map((s) => [s.name, s.oldest]));
     if (event === "gameState" && data.started) players = data.playersInfo || [];
     if (event === "gameEndedDelayed" || event === "serverReboot") stop();
     if (event === "gameState" && data.preStartUntil > Date.now()) oldest = {};

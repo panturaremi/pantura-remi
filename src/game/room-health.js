@@ -21,6 +21,8 @@ export class RemRoomDO extends Base {
 
   // Salinan pemain dipakai sehari penuh. Daftar akun baru, ubah data, dan panel admin tetap memperbaruinya.
   async fsGetPlayers(...args) {
+    // Setelah server restart, ambil salinan dari penyimpanan dulu supaya tidak membaca Firebase lagi.
+    if (this.playerCache === undefined) this.playerCache = (await this.state.storage.get("players_cache_v1")) || null;
     const cache = this.playerCache;
     if (cache?.at && Date.now() - cache.at < DAY) return cache.list;
     return super.fsGetPlayers(...args);
