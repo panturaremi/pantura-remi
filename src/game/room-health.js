@@ -28,6 +28,38 @@ export class RemRoomDO extends Base {
     return super.fsGetPlayers(...args);
   }
 
+  // Satu meja yang error tidak boleh membuat meja lain berhenti di 0 detik.
+  async tickRooms() {
+    try { await super.tickRooms(); } catch (e) { console.error("tick", e); }
+    if (this.forcing) return;
+    this.forcing = true;
+    try {
+      for (const room of [...this.rooms.values()]) await this.forceLate(room).catch((e) => console.error("macet", room.code, e));
+    } finally { this.forcing = false; }
+  }
+
+  // Giliran yang lewat lebih dari 3 detik dipaksa jalan.
+  async forceLate(room) {
+    const now = Date.now(), active = room.players?.[room.turnIdx];
+    if (!room.started || !active || room.preStartUntil > now || !room.turnDeadline || now < room.turnDeadline + 3000) return;
+    const deadline = room.turnDeadline;
+    console.log("macet", JSON.stringify({ room: room.code, telatMs: now - deadline }));
+    try {
+      if (room.lastPlay && !room.requireThreeDiamond) await this.applyPass(room, active, true);
+      else {
+        const hand = room.hands?.[active.key] || [];
+        const card = (room.requireThreeDiamond && hand.find((c) => c.id === "3♦")) || hand[0];
+        if (card) await this.applyPlay(room, active, [card]);
+      }
+    } catch (e) { console.error("macet", e); }
+    // Langkah paksa pun ditolak: beri giliran bebas supaya permainan bisa lanjut.
+    if (room.started && room.turnDeadline === deadline) {
+      Object.assign(room, { lastPlay: null, passCount: 0, remActive: false, remHolderKey: null, requireThreeDiamond: false, freeDiscardForKey: active.key, turnDeadline: now + 10000 });
+      this.markDirty();
+      await this.broadcastRoomState(room);
+    }
+  }
+
   async healthy() {
     const wait = this.healthFails ? CHECK_FAIL : CHECK_OK;
     if (Date.now() - (this.healthAt || 0) < wait) return (this.healthFails || 0) < 2;
