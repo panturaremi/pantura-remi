@@ -68,11 +68,14 @@ if (location.hostname.startsWith("yuki.")) {
 
   // Muat modul tampilan dan permainan.
   for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js", "/akun.js", "/maintenance.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
-  // Nama achievement baru di semua layar.
+  // Nama achievement baru, dan ID pemain lain disembunyikan. ID sendiri ("Akun: ...") tetap tampil.
   new MutationObserver(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      if (/(Tris|Oss) REM$/.test(n.nodeValue.trim())) n.nodeValue = n.nodeValue.replace(/(Tris|Oss) REM/, "$1 Ace");
+      const text = n.nodeValue;
+      let next = /(Tris|Oss) REM$/.test(text.trim()) ? text.replace(/(Tris|Oss) REM/, "$1 Ace") : text;
+      if (!next.trim().startsWith("Akun:")) next = next.replace(/\bID \d+( · )?/, "").replace(/\s*\(#\d{6}\)|\s*#\d{6}\b/g, "");
+      if (next !== text) n.nodeValue = next;
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
 }
