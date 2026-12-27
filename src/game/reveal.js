@@ -1,8 +1,118 @@
-// Kartu penutup, perbaikan meteran Forth REM, leaderboard tanpa bot, Challenge langsung main, pengaman anti-macet.
+// Lapisan teratas: cache data pemain di Cloudflare, Tris/Oss Ace, seri As waru, kartu penutup, leaderboard, Challenge.
 import { RemRoomDO as Base } from "./room-coins.js";
 import { RemRoomDO as Forth } from "./forth-rem.js";
 
+const CACHE_KEY = "players_cache_v1";
+const TTL = 30 * 60 * 1000; // Firestore dibaca ulang paling cepat tiap 30 menit
+
+// Tidak ada lawannya: Tris As, Oss As, dan seri yang memuat As waru.
+const unbeatable = (c) =>
+  ((c?.type === "TRIPLE" || c?.type === "FULL_HOUSE") && c.rank === "A") ||
+  ((c?.type === "STRAIGHT" || c?.type === "STRAIGHT_FLUSH") && c.cards.some((x) => x.id === "A♠"));
+
 export class RemRoomDO extends Base {
+  // Semua pembacaan pemain dilayani dari penyimpanan Cloudflare.
+  async fsGetPlayers() {
+    if (this.playerCache === undefined) this.playerCache = (await this.state.storage.get(CACHE_KEY)) || null;
+    const cache = this.playerCache;
+    if (cache && (Date.now() - cache.at < TTL || Date.now() < (this.retryAt || 0))) return cache.list;
+    this.refreshing ||= (async () => {
+      try {
+        const list = await super.fsGetPlayers(true);
+        if (!list?.length) throw new Error("daftar pemain kosong");
+        this.playerCache = { list, at: Date.now() };
+        await this.saveCache();
+        return list;
+      } catch (e) {
+        // Kuota habis atau Firestore bermasalah: pakai salinan, coba lagi 1 menit lagi.
+        console.error("firestore", e?.message || e);
+        this.retryAt = Date.now() + 60000;
+        return this.playerCache?.list || [];
+      } finally {
+        this.refreshing = null;
+      }
+    })();
+    return this.refreshing;
+  }
+
+  async saveCache() {
+    try { await this.state.storage.put(CACHE_KEY, this.playerCache); } catch (e) { console.error("cache pemain", e?.message || e); }
+  }
+
+  async expireCache() {
+    if (this.playerCache) { this.playerCache.at = 0; this.retryAt = 0; await this.saveCache(); }
+  }
+
+  async fsPatchPlayer(docId, fields, mask) {
+    const ok = await super.fsPatchPlayer(docId, fields, mask);
+    const player = ok && this.playerCache?.list.find((p) => p.docId === docId || p.userId === docId);
+    if (player) {
+      for (const key of mask) {
+        const f = fields[key];
+        if (f?.integerValue !== undefined) player[key] = Number(f.integerValue);
+        else if (f?.stringValue !== undefined) player[key] = f.stringValue;
+        else if (f?.booleanValue !== undefined) player[key] = f.booleanValue;
+        else this.playerCache.at = 0;
+      }
+      await this.saveCache();
+    }
+    return ok;
+  }
+
+  async fsCreatePlayer(...args) {
+    const result = await super.fsCreatePlayer(...args);
+    await this.expireCache();
+    return result;
+  }
+
+  // Perubahan lewat panel admin (termasuk hapus akun) membuat salinan dibaca ulang.
+  async fetch(request) {
+    const response = await super.fetch(request);
+    const path = new URL(request.url).pathname;
+    if (request.method !== "GET" && (path.startsWith("/api/admin/players") || path.startsWith("/api/yuki/"))) await this.expireCache();
+    return response;
+  }
+
+  // Giliran bebas boleh membuang kombinasi apa pun, termasuk kartu 2.
+  canBeat(combo, lastPlay, room) {
+    const active = room?.players?.[room.turnIdx];
+    if (active && room.freeDiscardForKey === active.key && !room.requireThreeDiamond) return true;
+    return super.canBeat(combo, lastPlay, room);
+  }
+
+  // Setelah kombinasi tanpa lawan, pelempar wajib langsung jalan lagi dengan giliran bebas.
+  async applyPlay(room, player, picked) {
+    const combo = this.classifyCombo(picked);
+    const before = (room.hands?.[player.key] || []).length;
+    const rem = room.remActive;
+    this.lastCombo = combo;
+    const result = await super.applyPlay(room, player, picked);
+    const left = (room.hands?.[player.key] || []).length;
+    if (rem || !unbeatable(combo) || !room.started || !left || left >= before) return result;
+    const idx = room.players.findIndex((p) => p.key === player.key);
+    if (room.turnIdx === idx && room.freeDiscardForKey === player.key && !room.lastPlay) return result;
+    Object.assign(room, { lastPlay: null, passCount: 0, remActive: false, remHolderKey: null, freeDiscardForKey: player.key, turnIdx: idx, turnDeadline: Date.now() + 25000 });
+    this.markDirty();
+    await this.persist();
+    await this.broadcastRoomState(room);
+    return result;
+  }
+
+  // Achievement Tris Ace dan Oss Ace (dulu Tris REM dan Oss REM).
+  async unlock(player, ...ids) {
+    const list = ids.filter((id) => id !== "trisRem" && id !== "ossRem");
+    const c = this.lastCombo;
+    if (!ids.includes("cleanCard") && c?.rank === "A") {
+      if (c.type === "TRIPLE") list.push("trisRem");
+      if (c.type === "FULL_HOUSE") list.push("ossRem");
+    }
+    return super.unlock(player, ...list);
+  }
+
+  async rewards(userId) {
+    return (await super.rewards(userId)).map((r) => ({ ...r, name: r.name.replace("Tris REM", "Tris Ace").replace("Oss REM", "Oss Ace") }));
+  }
+
   // forth-rem dan challenge sama-sama punya record(): bedakan dari argumennya.
   record(target, winnerKey) {
     return typeof target === "string" ? Forth.prototype.record.call(this, target) : super.record(target, winnerKey);
@@ -20,67 +130,6 @@ export class RemRoomDO extends Base {
     this.startRoomGame(room, { isRematch: false });
     this.markDirty();
     this.persist().catch((e) => console.error("challenge", e));
-  }
-
-  // Selama permainan, database yang lambat tidak boleh menahan giliran.
-  fsGetPlayers(...args) {
-    const started = Date.now();
-    const request = super.fsGetPlayers(...args).then((list) => {
-      const ms = Date.now() - started;
-      if (ms > 2000) console.error(`firestore lambat: ${ms} ms`);
-      if (!list?.length) return this.lastPlayers || list;
-      this.lastPlayers = list;
-      return list;
-    });
-    if (!this.broadcasting || !this.lastPlayers) return request;
-    let timer;
-    const fallback = new Promise((resolve) => {
-      timer = setTimeout(() => {
-        console.error("firestore lebih dari 3 detik, pakai data tersimpan");
-        resolve(this.lastPlayers);
-      }, 3000);
-    });
-    request.catch((e) => console.error("firestore", e));
-    return Promise.race([request, fallback]).finally(() => clearTimeout(timer));
-  }
-
-  async broadcastRoomState(room) {
-    this.guardTurn(room);
-    this.broadcasting = (this.broadcasting || 0) + 1;
-    try {
-      return await super.broadcastRoomState(room);
-    } finally {
-      this.broadcasting--;
-    }
-  }
-
-  // Pengaman: kalau 4 detik setelah batas waktu giliran belum berpindah, paksa jalan.
-  guardTurn(room) {
-    this.guards ||= new Map();
-    clearTimeout(this.guards.get(room.code));
-    const turn = room.turnIdx, limit = room.turnDeadline;
-    if (!room.started || !limit) return;
-    const wait = Math.max(0, Math.max(limit, room.preStartUntil || 0) - Date.now()) + 4000;
-    this.guards.set(room.code, setTimeout(() => this.unstick(room, turn, limit).catch((e) => console.error("anti-macet gagal", e?.stack || e)), wait));
-  }
-
-  async unstick(room, turn, limit) {
-    const stuck = () => this.rooms.get(room.code) === room && room.started && room.turnIdx === turn && room.turnDeadline === limit;
-    if (!stuck()) return;
-    const player = room.players[turn], hand = room.hands?.[player.key] || [];
-    console.error(`macet: room ${room.code}, giliran ${player.name}, sisa ${hand.length}, meja ${room.lastPlay?.type || "kosong"}, REM ${!!room.remActive}, gang ${room.gang || "-"}`);
-    try {
-      if (room.lastPlay && !room.requireThreeDiamond && room.remHolderKey !== player.key) await this.applyPass(room, player, false);
-      else {
-        const card = (room.requireThreeDiamond && hand.find((c) => c.id === "3♦")) || hand[0];
-        if (card) await this.applyPlay(room, player, [card]);
-      }
-      this.markDirty();
-      await this.persist();
-    } finally {
-      // Kalau langkah paksa pun ditolak, coba lagi nanti.
-      if (stuck()) await this.broadcastRoomState(room);
-    }
   }
 
   async finishMatch(room, winnerKey, reason, bombedKey = null) {

@@ -44,4 +44,11 @@ if (location.hostname.startsWith("yuki.")) {
 } else {
   // Muat modul tampilan dan permainan.
   for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js", "/akun.js", "/maintenance.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+  // Nama achievement baru di semua layar.
+  new MutationObserver(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (/(Tris|Oss) REM$/.test(n.nodeValue.trim())) n.nodeValue = n.nodeValue.replace(/(Tris|Oss) REM/, "$1 Ace");
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
 }
