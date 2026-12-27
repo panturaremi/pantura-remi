@@ -1,69 +1,462 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Info Pantura Remi: S&amp;K, Privasi, Aturan Main</title>
-<style>
-body{margin:0;font:16px/1.65 system-ui,sans-serif;background:#06150e;color:#e5e7eb}
-main{max-width:720px;margin:auto;padding:20px}
-h1,h2{color:#ffd21a;line-height:1.3}
-nav{display:flex;flex-wrap:wrap;gap:8px}
-a{color:#7dd3fc}
-nav a{padding:8px 14px;border:1px solid #26364f;border-radius:999px;text-decoration:none}
-section{background:#111c31;border:1px solid #26364f;border-radius:16px;padding:4px 18px;margin:16px 0}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Info Pantura Remi — S&amp;K, Aturan, Akun, Fitur, Challenge &amp; Kontak</title>
+  <meta name="description" content="Pusat informasi resmi Pantura Remi: S&amp;K, Tata Cara Main 13 kartu rasa Ciayumajakuning, Rules Account, Cara Pake Fitur, Mode Challenge Bot Pro, dan kontak resmi." />
+
+  <!-- Open Graph / WhatsApp Link Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Pantura Remi" />
+  <meta property="og:url" content="https://info.panturaremi.my.id/" />
+  <meta property="og:title" content="Info Pantura Remi — S&amp;K, Aturan Main &amp; Mode Challenge" />
+  <meta property="og:description" content="Informasi resmi Pantura Remi (panturaremi.my.id): Syarat &amp; Ketentuan, aturan 13 kartu Ciayumajakuning, matchmaking 20s, Geng Cupu &amp; Geng Berbakat, serta kontak panturaremi@gmail.com." />
+  <meta property="og:image" content="https://panturaremi.my.id/og-panturaremi.png" />
+  <meta property="og:image:alt" content="Logo dan informasi resmi Pantura Remi" />
+  <meta property="og:locale" content="id_ID" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Info Pantura Remi — S&amp;K, Aturan Main &amp; Mode Challenge" />
+  <meta name="twitter:description" content="Pusat informasi resmi Pantura Remi: S&amp;K, Tata Cara Main, Rules Account, Cara Pake Fitur, dan Mode Challenge Bot Pro." />
+  <meta name="twitter:image" content="https://panturaremi.my.id/og-panturaremi.png" />
+
+  <style>
+    :root {
+      --bg-app: #061411;
+      --bg-browser: #0d1a18;
+      --bg-tab-idle: #132522;
+      --bg-card: #121d2d;
+      --bg-card-inner: #0c1622;
+      --gold: #f0cc5b;
+      --gold-soft: rgba(240, 204, 91, 0.16);
+      --red-accent: #e05347;
+      --red-soft: rgba(224, 83, 71, 0.14);
+      --text-main: #e9eef2;
+      --text-muted: #b4c2cc;
+      --border-line: #233b37;
+      --border-card: #223247;
+      --link-blue: #7ab8ff;
+      --focus-ring: rgba(240, 204, 91, 0.45);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      line-height: 1.65;
+      padding: clamp(14px, 3vw, 32px) clamp(12px, 3vw, 24px) 56px;
+    }
+
+    .shell { width: 100%; max-width: 1040px; margin: 0 auto; }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand-title {
+      color: var(--gold);
+      font-size: clamp(1.45rem, 3.2vw, 2.15rem);
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-line);
+      background: var(--bg-browser);
+      color: var(--link-blue);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .chrome-window {
+      background: var(--bg-browser);
+      border: 1px solid var(--border-line);
+      border-radius: 16px 16px 0 0;
+      padding: 10px 10px 0;
+      overflow: hidden;
+    }
+
+    .chrome-tabs {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+    }
+
+    .chrome-tab {
+      position: relative;
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+      min-height: 44px;
+      padding: 10px 18px 12px;
+      background: var(--bg-tab-idle);
+      color: var(--text-muted);
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: 12px 12px 0 0;
+      font-size: clamp(0.86rem, 1.4vw, 0.95rem);
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .chrome-tab[aria-selected="true"] {
+      background: var(--bg-card);
+      color: var(--gold);
+      border-color: var(--border-card);
+      z-index: 2;
+    }
+
+    .chrome-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background: var(--bg-card);
+    }
+
+    .sheet {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-top: none;
+      border-radius: 0 0 18px 18px;
+      padding: clamp(18px, 3.2vw, 34px);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .badge {
+      display: inline-block;
+      background: var(--gold-soft);
+      color: var(--gold);
+      border: 1px solid var(--gold);
+      border-radius: 999px;
+      padding: 3px 11px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    h2 { color: var(--gold); font-size: clamp(1.25rem, 2.5vw, 1.65rem); margin-bottom: 12px; }
+    p, li { margin-bottom: 8px; overflow-wrap: anywhere; }
+    ul, ol { padding-left: 20px; margin-bottom: 14px; }
+
+    code {
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-card);
+      border-radius: 6px;
+      padding: 1px 6px;
+      color: var(--gold);
+    }
+
+    .box {
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-card);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 14px 0;
+    }
+
+    .gang-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin: 14px 0 18px;
+    }
+
+    .gang-card {
+      background: var(--bg-card-inner);
+      border: 1.5px solid var(--gold);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .gang-card.pro {
+      border-color: var(--red-accent);
+      background: linear-gradient(180deg, var(--red-soft), var(--bg-card-inner) 55%);
+    }
+
+    .gang-title { font-size: 1.2rem; font-weight: 800; color: var(--gold); margin-bottom: 6px; }
+    .gang-card.pro .gang-title { color: #ff8075; }
+    .gang-meta { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 10px; }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--gold);
+      background: var(--gold-soft);
+      color: var(--gold);
+      font-size: 0.94rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .btn.secondary {
+      border-color: var(--border-card);
+      background: var(--bg-card-inner);
+      color: var(--text-main);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 12px 0 16px;
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+    }
+
+    table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border-card); }
+    th { color: var(--gold); background: var(--bg-card-inner); }
+
+    .status-msg { min-height: 22px; font-size: 0.88rem; color: var(--gold); margin-top: 4px; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+      margin-top: 22px;
+    }
+
+    footer a { color: var(--link-blue); text-decoration: none; }
+  </style>
 </head>
 <body>
-<main>
-<h1>Info Pantura Remi</h1>
-<p><a href="https://panturaremi.my.id">← Kembali ke permainan</a></p>
-<nav><a href="#sk">Syarat &amp; Ketentuan</a><a href="#privasi">Privasi</a><a href="#aturan">Aturan main</a><a href="#bantuan">Bantuan</a></nav>
+  <div class="shell">
+    <div class="top-bar">
+      <h1 class="brand-title" translate="no">Info Pantura Remi</h1>
+      <a class="back-link" href="https://panturaremi.my.id">← Kembali ke permainan</a>
+    </div>
 
-<section id="sk">
-<h2>Syarat &amp; Ketentuan</h2>
-<p>Dengan membuat akun atau bermain, Anda menyetujui ketentuan berikut.</p>
-<ul>
-<li>Pantura Remi adalah permainan hiburan. Dilarang memakainya untuk judi atau taruhan.</li>
-<li>Koin dan item hanya berlaku di dalam permainan, tidak bisa ditukar dengan uang.</li>
-<li>Satu akun untuk satu orang. Anda bertanggung jawab menjaga password.</li>
-<li>Username 3–12 karakter (huruf, angka, - _ . +). Password 6–16 karakter.</li>
-<li>Dilarang curang, memanfaatkan bug, menghina pemain lain, atau memakai nama yang tidak pantas.</li>
-<li>Menyerah atau meninggalkan pertandingan online terlalu lama mengurangi kredit skor.</li>
-<li>Admin dapat memberi ban atau menghapus akun yang melanggar.</li>
-<li>Layanan bisa dihentikan sementara untuk perbaikan. Ketentuan ini dapat diperbarui.</li>
-</ul>
-</section>
+    <div class="chrome-window">
+      <div class="chrome-tabs" id="tabList" role="tablist" aria-label="Navigasi Tab Info Pantura Remi">
+        <button class="chrome-tab" type="button" role="tab" id="tab-sk" aria-controls="panel-sk" aria-selected="true" data-tab="sk">S&amp;K</button>
+        <button class="chrome-tab" type="button" role="tab" id="tab-aturan" aria-controls="panel-aturan" aria-selected="false" data-tab="aturan">Tata Cara Main</button>
+        <button class="chrome-tab" type="button" role="tab" id="tab-akun" aria-controls="panel-akun" aria-selected="false" data-tab="akun">Rules Account</button>
+        <button class="chrome-tab" type="button" role="tab" id="tab-fitur" aria-controls="panel-fitur" aria-selected="false" data-tab="fitur">Cara Pake Fitur</button>
+        <button class="chrome-tab" type="button" role="tab" id="tab-challenge" aria-controls="panel-challenge" aria-selected="false" data-tab="challenge">Mode Challenge Bot Pro</button>
+        <button class="chrome-tab" type="button" role="tab" id="tab-kontak" aria-controls="panel-kontak" aria-selected="false" data-tab="kontak">Contact Email</button>
+      </div>
+    </div>
 
-<section id="privasi">
-<h2>Kebijakan Privasi</h2>
-<ul>
-<li>Data yang disimpan: username, email, hash password, ID akun, statistik permainan, koin, item, dan daftar teman.</li>
-<li>Alamat IP dan perkiraan lokasi dipakai untuk keamanan login.</li>
-<li>Username, ID, peringkat, dan statistik bisa dilihat pemain lain.</li>
-<li>Layanan pihak ketiga: Cloudflare (server), Google Firebase (data akun), Resend (email), dan Supabase (mode cadangan).</li>
-<li>Browser menyimpan data sesi dan pengaturan agar Anda tidak perlu login berulang.</li>
-<li>Untuk meminta penghapusan akun, hubungi admin Pantura Remi.</li>
-</ul>
-</section>
+    <main class="sheet">
+      <section id="panel-sk" class="panel active" role="tabpanel" aria-labelledby="tab-sk">
+        <span class="badge">Syarat &amp; Ketentuan</span>
+        <h2>Syarat &amp; Ketentuan Layanan</h2>
+        <p class="gang-meta">Dibuat pada: <strong>Senin, 21 Desember 2026</strong></p>
+        <p>Dengan membuat akun, mengakses, atau bermain di <strong translate="no">panturaremi.my.id</strong>, Anda menyetujui ketentuan berikut:</p>
+        <ul>
+          <li><strong>Hiburan saja:</strong> Pantura Remi adalah permainan hiburan berbasis web (13 kartu rasa Ciayumajakuning). Dilarang keras digunakan untuk judi, taruhan uang asli, atau transaksi ilegal.</li>
+          <li><strong>Tanpa nilai uang:</strong> Koin, poin, dan item virtual hanya berlaku di dalam permainan dan tidak dapat ditukar dengan uang tunai.</li>
+          <li><strong>Kedisiplinan &amp; Kredit Skor:</strong> Maksimal 100 poin. Keluar paksa, menyerah di luar ketentuan, atau <em>disconnect</em> melewati batas dapat mengurangi Kredit Skor.</li>
+          <li><strong>Ketersediaan layanan:</strong> Layanan disediakan apa adanya. Gangguan jaringan pengguna, pemeliharaan, atau pelanggaran aturan dapat memengaruhi sesi bermain.</li>
+        </ul>
+        <div class="btn-row">
+          <button class="btn" type="button" data-jump="challenge">Lihat Mode Challenge Bot Pro</button>
+          <button class="btn secondary" type="button" data-jump="aturan">Lihat Tata Cara Main</button>
+        </div>
+      </section>
 
-<section id="aturan">
-<h2>Aturan main singkat</h2>
-<ul>
-<li>2–4 pemain, masing-masing 13 kartu, tanpa joker. Yang kartunya habis lebih dulu menang.</li>
-<li>Giliran pertama: pemegang 3♦ wajib membuang 3♦ sebagai satu kartu.</li>
-<li>Urutan angka: 3 terendah, lalu naik sampai As, dan 2 tertinggi sebagai kartu tunggal.</li>
-<li>Urutan kembang: ♦, ♣, ♥, ♠.</li>
-<li>Kombinasi: kartu tunggal, Tris, Seri, Seri Flush, Oss, dan Forth.</li>
-<li>Kartu 2 tunggal memicu REM dan bisa dibalas dengan BOM.</li>
-</ul>
-</section>
+      <section id="panel-aturan" class="panel" role="tabpanel" aria-labelledby="tab-aturan">
+        <span class="badge">Varian 13 Kartu Ciayumajakuning</span>
+        <h2>Tata Cara Main</h2>
+        <ul>
+          <li><strong>Format:</strong> 2–4 pemain (13 kartu/orang), tanpa Joker, tanpa Pair berdiri sendiri.</li>
+          <li><strong>Pembuka:</strong> Ronde pertama (non-rematch) dimulai dari pemegang <code translate="no">3♦</code> dan wajib menyertakan <code translate="no">3♦</code>.</li>
+          <li><strong>Urutan Kembang:</strong> <span translate="no">♦</span> (Wajik), <span translate="no">♣</span> (Keriting), <span translate="no">♥</span> (Love), <span translate="no">♠</span> (Waru). Kartu tunggal tertinggi: <code translate="no">2♠</code>.</li>
+          <li><strong>Kombinasi:</strong> Single Card, Tris (3 sama), Seri / Seri Flush (min. 3 berurutan; Flush = 1 kembang), Pair (hanya bersama Tris untuk Oss / Full House), dan Forth (4 sama).</li>
+          <li><strong>REM &amp; BOM:</strong> 2 tunggal memicu REM (respons BOM 10 detik/pemain). Forth dan Seri Flush 5+ berfungsi sebagai BOM.</li>
+          <li><strong>Forth REM:</strong> <code translate="no">2♦ 2♣ 2♥ 2♠</code> menang instan (peluang diatur sistem 0.1%).</li>
+          <li><strong>Pemegang Kocok:</strong> Sisa kartu terbanyak mengocok ronde berikutnya.</li>
+        </ul>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Status / Mode</th><th>Durasi / Batas</th><th>Keterangan</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Jeda Awal</td><td>15 detik</td><td>Hitung mundur sebelum kartu pertama turun.</td></tr>
+              <tr><td>Giliran Standar</td><td>15 detik</td><td>Batas waktu Lempar atau Lewat.</td></tr>
+              <tr><td>Respons REM</td><td>10 detik</td><td>Kesempatan bom per pemain.</td></tr>
+              <tr><td>Matchmaking Rank</td><td>20 detik</td><td>Jika tidak menemukan lawan, dipertemukan dengan Bot Pro dari Geng Berbakat.</td></tr>
+              <tr><td>Matchmaking Classic</td><td>20 detik</td><td>Jika tidak menemukan lawan, dipertemukan dengan Bot biasa mode Hard.</td></tr>
+              <tr><td>Custom Room</td><td>3x/hari</td><td>Kuota mulai main room privat (Rematch tidak memotong).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-<section id="bantuan">
-<h2>Bantuan</h2>
-<p><b>Lupa password?</b> Pakai tombol “Lupa password” di halaman login. Akun tanpa email hanya bisa dibantu admin.</p>
-<p><b>Koin hadiah:</b> klaim di menu Achievement. Tiap hadiah hanya sekali.</p>
-</section>
-</main>
+      <section id="panel-akun" class="panel" role="tabpanel" aria-labelledby="tab-akun">
+        <span class="badge">Aturan Akun</span>
+        <h2>Rules Account</h2>
+        <ul>
+          <li><strong>Kepemilikan:</strong> Satu akun untuk satu orang. Anda bertanggung jawab menjaga kerahasiaan password.</li>
+          <li><strong>Format Username:</strong> 3–12 karakter (huruf, angka, <code translate="no">-</code>, <code translate="no">_</code>, <code translate="no">.</code>, <code translate="no">+</code>).</li>
+          <li><strong>Format Password:</strong> 6–16 karakter.</li>
+          <li><strong>Email Pemulihan:</strong> Opsional, digunakan untuk notifikasi keamanan dan fitur Remote Logout.</li>
+          <li><strong>Larangan Akun:</strong> Dilarang memakai nama tidak pantas, multi-akun untuk manipulasi, spam undangan, atau skrip/bot ilegal.</li>
+        </ul>
+        <div class="box">
+          <strong>Sanksi Pelanggaran:</strong> Peringatan, pengurangan Kredit Skor, pembatasan fitur room, hingga penangguhan akun.
+        </div>
+      </section>
+
+      <section id="panel-fitur" class="panel" role="tabpanel" aria-labelledby="tab-fitur">
+        <span class="badge">Panduan Fitur</span>
+        <h2>Cara Pake Fitur</h2>
+        <ol>
+          <li><strong>Fallback Mode Rank (20s):</strong> Jika antrean Mode Rank selama 20 detik tidak menemukan lawan sama sekali, sistem otomatis mempertemukan Anda dengan <strong>Bot Pro dari Geng Berbakat</strong>.</li>
+          <li><strong>Fallback Mode Classic (20s):</strong> Jika antrean Mode Classic selama 20 detik tidak menemukan lawan sama sekali, sistem otomatis mempertemukan Anda dengan <strong>Bot biasa mode Hard</strong>.</li>
+          <li><strong>Kode Room (6 Digit):</strong> Buat room privat (kuota mulai 3x/hari), bagikan kode 6 digit ke teman. Host bisa menghapus room; tamu bisa keluar kapan saja.</li>
+          <li><strong>Rematch:</strong> Klik tanding ulang setelah laga selesai untuk main lagi tanpa memotong kuota harian Custom Room.</li>
+          <li><strong>Bot / AI (Bot 1–3):</strong> Tambahkan bot otomatis untuk latihan atau mengisi kursi kosong.</li>
+          <li><strong>Auto Skip:</strong> Aktifkan bila ingin giliran dilewati otomatis saat waktu habis atau sesuai pengaturan meja.</li>
+          <li><strong>Invite Cooldown (10s):</strong> Tunggu jeda 10 detik antar-undangan room agar chat tidak spam.</li>
+          <li><strong>Remote Logout:</strong> Gunakan tautan/notifikasi pada email pemulihan (jika aktif) untuk memutus sesi di perangkat lain.</li>
+        </ol>
+      </section>
+
+      <section id="panel-challenge" class="panel" role="tabpanel" aria-labelledby="tab-challenge">
+        <span class="badge">VS AI (2–4P)</span>
+        <h2>Mode Challenge (vs 3 Pro Bot)</h2>
+        <p>Tantang tim bot berjenjang dalam format <strong>VS AI (2–4P)</strong>. Setiap geng memiliki target kemenangan beruntun untuk menamatkan tantangan.</p>
+        <div class="gang-grid">
+          <div class="gang-card">
+            <div class="gang-title">Geng Cupu</div>
+            <div class="gang-meta">Anggota: <strong translate="no">Jhonson, Edward, Victoria</strong> • Target: <strong>10 kemenangan beruntun</strong></div>
+            <p>Kekuatan mengikuti menang beruntun Anda:</p>
+            <ul>
+              <li><strong>0–2:</strong> Sering asal jalan.</li>
+              <li><strong>3–8:</strong> Makin jarang salah dan mulai menghitung langkah (makin tinggi makin dalam).</li>
+              <li><strong>9:</strong> Berpikir penuh.</li>
+            </ul>
+          </div>
+          <div class="gang-card pro">
+            <div class="gang-title">Geng Berbakat</div>
+            <div class="gang-meta">Anggota: <strong translate="no">Gojo, Newton, Admin</strong> • Target: <strong>3 kemenangan beruntun</strong></div>
+            <p>Selalu berpikir penuh sejak game pertama: mensimulasikan banyak kemungkinan sebelum melempar kartu.</p>
+          </div>
+        </div>
+        <div class="box">
+          <strong>Kaitan dengan Matchmaking:</strong> Jika antrean <strong>Mode Rank</strong> tidak menemukan lawan selama <strong>20 detik</strong>, Anda dipertemukan dengan <strong>Bot Pro dari Geng Berbakat</strong>. Untuk <strong>Mode Classic</strong> selama <strong>20 detik</strong> tanpa lawan, sistem menurunkan ke <strong>Bot biasa mode Hard</strong>.
+        </div>
+      </section>
+
+      <section id="panel-kontak" class="panel" role="tabpanel" aria-labelledby="tab-kontak">
+        <span class="badge">Kontak Resmi</span>
+        <h2>Contact Email</h2>
+        <p>Untuk laporan bug, kendala akun, permintaan hapus data, atau sengketa moderasi, hubungi email resmi berikut:</p>
+        <div class="box">
+          <p style="margin-bottom:0;"><strong>Email:</strong> <code translate="no">panturaremi@gmail.com</code></p>
+        </div>
+        <div class="btn-row">
+          <a class="btn" href="mailto:panturaremi@gmail.com?subject=Info%20Pantura%20Remi">Kirim Email (Mailto)</a>
+          <button class="btn secondary" type="button" id="copyEmailBtn">Salin Alamat Email</button>
+        </div>
+        <p class="status-msg" id="statusMsg" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <footer>
+      Dibuat pada Senin, 21 Desember 2026 &bull; &copy; 2026 Pantura Remi &bull;
+      <a href="https://panturaremi.my.id" translate="no">panturaremi.my.id</a> &bull;
+      <span translate="no">panturaremi@gmail.com</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const tabList = document.getElementById("tabList");
+      const tabs = Array.from(document.querySelectorAll(".chrome-tab"));
+      const panels = Array.from(document.querySelectorAll(".panel"));
+      const validIds = new Set(tabs.map((t) => t.dataset.tab));
+
+      function activateTab(tabId, updateHash) {
+        const target = validIds.has(tabId) ? tabId : "sk";
+
+        tabs.forEach((tab) => {
+          const isSelected = tab.dataset.tab === target;
+          tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+          tab.tabIndex = isSelected ? 0 : -1;
+        });
+
+        panels.forEach((panel) => {
+          panel.classList.toggle("active", panel.id === "panel-" + target);
+        });
+
+        if (updateHash) {
+          try {
+            history.replaceState(null, "", "#" + target);
+          } catch (_) {
+            location.hash = target;
+          }
+        }
+      }
+
+      tabList.addEventListener("click", (event) => {
+        const tab = event.target.closest(".chrome-tab");
+        if (!tab) return;
+        activateTab(tab.dataset.tab, true);
+        tab.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+      });
+
+      document.addEventListener("click", (event) => {
+        const jumpBtn = event.target.closest("[data-jump]");
+        if (!jumpBtn) return;
+        activateTab(jumpBtn.dataset.jump, true);
+        document.querySelector(".chrome-window").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      const copyBtn = document.getElementById("copyEmailBtn");
+      const statusMsg = document.getElementById("statusMsg");
+      if (copyBtn && statusMsg) {
+        copyBtn.addEventListener("click", async () => {
+          const email = "panturaremi@gmail.com";
+          try {
+            await navigator.clipboard.writeText(email);
+            statusMsg.textContent = "Email berhasil disalin: " + email;
+          } catch (_) {
+            statusMsg.textContent = "Salin manual: " + email;
+          }
+        });
+      }
+
+      const initial = (location.hash || "").replace(/^#/, "");
+      activateTab(initial, false);
+    })();
+  </script>
 </body>
 </html>
