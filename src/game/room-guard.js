@@ -1,110 +1,104 @@
-// Anti-macet: batas waktu database, penjalan giliran yang lewat waktu, dan catatan lama database.
+// Data pemain disimpan di Durable Object (Cloudflare). Firestore hanya dibaca sekali, lalu jadi salinan cadangan yang ditulisi.
 import { RemRoomDO as Base } from "./room-rules.js";
+import { getRankTierInfo } from "./ranks.js";
 
-const DB_LIMIT = 3000; // ms menunggu database sebelum memakai data terakhir
-const LATE = 3000; // ms keterlambatan giliran sebelum dipaksa jalan
-const SLOW = 500; // ms, di atas ini dicatat di log
+const NUMBERS = ["rankPoints", "creditScore", "wins", "losses"];
+const RETRY_MS = 60 * 1000; // jeda coba lagi kalau Firestore menolak, supaya kuota tidak dihabiskan
 
 export class RemRoomDO extends Base {
-  // Jalankan permintaan database; hasil "late" berarti belum dijawab dalam batas waktu.
-  async timed(label, job) {
-    const start = Date.now();
-    let timer;
-    const done = job.then(
-      (value) => ({ value }),
-      (error) => ({ error })
-    ).then((out) => {
-      const ms = Date.now() - start;
-      if (ms >= SLOW || out.error) console.log("db", JSON.stringify({ label, ms, gagal: !!out.error }));
-      return out;
-    });
-    const result = await Promise.race([done, new Promise((res) => { timer = setTimeout(() => res({ late: true }), DB_LIMIT); })]);
-    clearTimeout(timer);
-    if (result.late) console.log("db", JSON.stringify({ label, ms: DB_LIMIT, lewatBatas: true }));
-    return { ...result, done };
+  url(path) {
+    const project = encodeURIComponent(this.env?.FIREBASE_PROJECT_ID || "pantura-remi");
+    return `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${path}`;
   }
 
-  refreshPlayers(force) {
-    return super.fsGetPlayers(force).then((list) => {
-      // Daftar kosong padahal sebelumnya ada isinya berarti database sedang bermasalah.
-      if (!list.length && this.lastPlayers?.length) throw new Error("daftar pemain kosong");
-      return (this.lastPlayers = list);
-    });
-  }
-
-  async fsGetPlayers(force = false) {
-    // Ganti giliran tidak menunggu database: pakai data terakhir, segarkan di belakang.
-    if (!force && this.lastPlayers) {
-      if (Date.now() - (this.refreshAt || 0) > 5000) {
-        this.refreshAt = Date.now();
-        this.refreshPlayers(true).catch(() => {});
-      }
-      return this.lastPlayers;
+  // Salinan pertama: dari penyimpanan Cloudflare, atau sekali dari Firestore.
+  async loadCopy() {
+    const copy = new Map();
+    if (await this.state.storage.get("pl_ready")) {
+      for (const p of (await this.state.storage.list({ prefix: "pl:" })).values()) copy.set(p.docId, p);
+      return copy;
     }
-    const out = await this.timed("baca pemain", this.refreshPlayers(force));
-    if (!out.late && !out.error) return out.value;
-    if (this.lastPlayers) return this.lastPlayers;
-    const final = await out.done;
-    if (final.error) throw final.error;
-    return final.value;
+    let page = "";
+    do {
+      const res = await fetch(this.url(`players?pageSize=300${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`));
+      if (!res.ok) throw new Error(`Firestore menolak (${res.status})`);
+      const data = await res.json();
+      for (const doc of data.documents || []) {
+        const docId = doc.name.split("/").pop(), f = doc.fields || {};
+        const p = { docId, userId: f.userId?.stringValue || docId };
+        for (const k of ["username", "email", "passHash"]) p[k] = f[k]?.stringValue || "";
+        for (const k of NUMBERS) p[k] = Number(f[k]?.integerValue ?? (k === "creditScore" ? 100 : 0));
+        copy.set(docId, p);
+      }
+      page = data.nextPageToken || "";
+    } while (page);
+    for (const p of copy.values()) await this.state.storage.put(`pl:${p.docId}`, p);
+    await this.state.storage.put("pl_ready", true);
+    return copy;
   }
 
+  async players() {
+    if (this.copy) return this.copy;
+    if (this.failedAt && Date.now() - this.failedAt < RETRY_MS) throw new Error("data pemain belum bisa dimuat");
+    this.loading ||= this.loadCopy();
+    try { return (this.copy = await this.loading); }
+    catch (e) { this.failedAt = Date.now(); console.error("pemain", e.message); throw e; }
+    finally { this.loading = null; }
+  }
+
+  async fsGetPlayers() {
+    const list = [...(await this.players()).values()].map((p) => ({
+      ...p,
+      tierInfo: getRankTierInfo(p.rankPoints),
+      location: this.locations.get(p.userId) || { country: "Indonesia", province: "", regency: "", district: "", source: "network" },
+    }));
+    this.playersCache = list;
+    return list;
+  }
+
+  async keep(p) {
+    this.copy.set(p.docId, p);
+    await this.state.storage.put(`pl:${p.docId}`, p);
+  }
+
+  async fsCreatePlayer(player) {
+    await this.players();
+    const ok = await super.fsCreatePlayer(player);
+    if (ok) {
+      const p = { docId: player.userId, userId: player.userId, username: player.username, email: player.email || "", passHash: player.passHash };
+      for (const k of NUMBERS) p[k] = Number(player[k] || 0);
+      await this.keep(p);
+    }
+    return ok;
+  }
+
+  // Data di Cloudflare diperbarui dulu; Firestore menyusul dan tidak menahan permainan.
   async fsPatchPlayer(docId, fields, mask) {
-    const out = await this.timed("simpan pemain", super.fsPatchPlayer(docId, fields, mask));
-    if (out.error) throw out.error;
-    // Salinan terakhir ikut diperbarui supaya poin tidak mundur kalau pembacaan berikutnya lambat.
-    if (out.late || out.value) {
-      const doc = this.lastPlayers?.find((p) => p.docId === docId);
-      for (const key of mask) {
-        const field = fields[key];
-        if (doc && field) doc[key] = field.integerValue !== undefined ? Number(field.integerValue) : field.stringValue;
-      }
+    const old = (await this.players()).get(docId);
+    const write = super.fsPatchPlayer(docId, fields, mask)
+      .then((ok) => { if (!ok) console.error("salinan Firestore gagal", docId); return ok; })
+      .catch((e) => { console.error("salinan Firestore gagal", e.message); return false; });
+    if (!old) return write;
+    const p = { ...old };
+    for (const k of mask) {
+      const f = fields[k];
+      if (f) p[k] = f.integerValue !== undefined ? Number(f.integerValue) : f.stringValue;
     }
-    // Lewat batas: penyimpanan tetap berjalan, permainan tidak ikut menunggu.
-    return out.late ? true : out.value;
+    await this.keep(p);
+    this.state.waitUntil?.(write);
+    return true;
   }
 
-  async tickRooms() {
-    if (this.tickingSince && Date.now() - this.tickingSince < 10000) return;
-    this.tickingSince = Date.now();
-    try {
-      try { await super.tickRooms(); } catch (e) { console.error("tick", e); }
-      await this.unstick();
-    } finally { this.tickingSince = 0; }
-  }
-
-  // Giliran yang sudah lewat batas dijalankan paksa.
-  async unstick() {
-    for (const room of this.rooms.values()) {
-      const now = Date.now();
-      if (!room.started || room.preStartUntil > now || !room.turnDeadline || now < room.turnDeadline + LATE) continue;
-      const active = room.players[room.turnIdx];
-      if (!active) continue;
-      const deadline = room.turnDeadline;
-      console.log("macet", JSON.stringify({ room: room.code, telatMs: now - deadline }));
-      try {
-        if (room.lastPlay && !room.requireThreeDiamond) await this.applyPass(room, active, true);
-        else {
-          const hand = room.hands?.[active.key] || [];
-          const card = (room.requireThreeDiamond && hand.find((c) => c.id === "3♦")) || hand[0];
-          if (card) await this.applyPlay(room, active, [card]);
-        }
-      } catch (e) { console.error("macet", e); }
-      // Langkah paksa pun ditolak: beri giliran bebas supaya permainan bisa lanjut.
-      if (room.started && room.turnDeadline === deadline) {
-        Object.assign(room, { lastPlay: null, passCount: 0, remActive: false, remHolderKey: null, requireThreeDiamond: false, freeDiscardForKey: active.key, turnDeadline: Date.now() + 5000 });
-        this.markDirty();
-        await this.broadcastRoomState(room);
+  async fsDeletePlayerDocs(target) {
+    const result = await super.fsDeletePlayerDocs(target);
+    if (!result.ok) return result;
+    const name = this.norm(target.username);
+    for (const p of [...(await this.players()).values()]) {
+      if (p.docId === target.docId || p.userId === target.userId || (name && this.norm(p.username) === name)) {
+        this.copy.delete(p.docId);
+        await this.state.storage.delete(`pl:${p.docId}`);
       }
     }
-  }
-
-  // Selama ada game berjalan, selalu ada alarm berikutnya.
-  async alarm() {
-    try { await super.alarm(); } finally {
-      if ([...this.rooms.values()].some((r) => r.started) && !(await this.state.storage.getAlarm())) {
-        await this.state.storage.setAlarm(Date.now() + 5000);
-      }
-    }
+    return result;
   }
 }
