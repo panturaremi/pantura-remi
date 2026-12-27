@@ -3,7 +3,7 @@
   const el = (tag, className = "", text = "", ...kids) => { const n = document.createElement(tag); n.className = className; n.textContent = text; n.append(...kids); return n; };
   const btn = (text, fn, className = "") => { const b = el("button", className, text); b.type = "button"; b.onclick = fn; return b; };
   const TIERS = [[0, "Beginner"], [100, "Triwajik"], [200, "Fiveting"], [300, "Sevenlop"], [700, "Tenwaru"], [1000, "Jack"], [1400, "Queen"], [1900, "King"], [2500, "Ace Remi"]];
-  const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris REM"], ["ossRem", "Oss REM"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card (urut 2 sampai As)"], ["perfectCard", "Perfect Card (urut 2 sampai As, sejenis)"]];
+  const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris Ace"], ["ossRem", "Oss Ace"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card (urut 2 sampai As)"], ["perfectCard", "Perfect Card (urut 2 sampai As, sejenis)"]];
   const card = (title, ...lines) => el("div", "pm-stat", "", el("b", "", title), ...lines.map((t) => el("div", "", t)));
   const layer = el("div", "pm-layer");
   document.body.append(layer);
@@ -13,10 +13,10 @@
     if (!data) return [el("div", "", "Memuat...")];
     if (tab === "Rank") return [card("Tier tertinggi", `${TIERS.filter((t) => data.peak >= t[0]).pop()[1]} (${data.peak} poin)`)];
     if (tab === "Ingame") return FEATS.map(([id, name]) => card(name, data.feats[id] ? `🏅 ${data.feats[id]} kali` : "🔒 Belum pernah"));
-    const { cupu, berbakat } = data.challenge;
+    const { cupu, berbakat } = data.challenge, g = data.gangs, streak = g.berbakatStreak || 0;
     return [
-      card("Geng Cupu", `Dimainkan ${data.gangs.cupu || 0} kali`, cupu.done ? "🏅 Tamat: 10 menang beruntun" : `🔒 ${cupu.streak}/10 menang beruntun`),
-      card("Geng Berbakat", `Dimainkan ${berbakat.played} kali, menang ${berbakat.wins}`),
+      card("Geng Cupu", `Dimainkan ${g.cupu || 0} kali`, cupu.done ? "🏅 Tamat: 10 menang beruntun" : `🔒 ${cupu.streak}/10 menang beruntun`),
+      card("Geng Berbakat", `Dimainkan ${berbakat.played} kali, menang ${berbakat.wins}`, g.berbakatDone ? "🏅 Tamat: 3 menang beruntun" : `🔒 ${streak}/3 menang beruntun`),
     ];
   }
   function draw() {

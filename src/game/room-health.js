@@ -6,6 +6,19 @@ const CHECK_OK = 10 * 60 * 1000; // selama sehat cukup dicek tiap 10 menit (tiap
 const CHECK_FAIL = 20 * 1000;
 
 export class RemRoomDO extends Base {
+  // Id trisRem/ossRem sekarang berarti Tris Ace/Oss Ace: hitungan lama (kartu 2) dihapus sekali.
+  async achievement(userId) {
+    const a = await super.achievement(userId);
+    if (!a.aceReset) {
+      const old = a.feats.trisRem || a.feats.ossRem;
+      delete a.feats.trisRem;
+      delete a.feats.ossRem;
+      a.aceReset = true;
+      if (old) await this.state.storage.put(`ach:${userId}`, a);
+    }
+    return a;
+  }
+
   // Salinan pemain dipakai sehari penuh. Daftar akun baru, ubah data, dan panel admin tetap memperbaruinya.
   async fsGetPlayers(...args) {
     const cache = this.playerCache;
@@ -47,7 +60,11 @@ export class RemRoomDO extends Base {
   }
 
   async fetch(request) {
-    if (new URL(request.url).pathname !== "/api/health") return super.fetch(request);
+    const url = new URL(request.url);
+    // Panel admin membaca rekor langsung dari penyimpanan, jadi rekor lama dibersihkan dulu.
+    const userId = url.pathname === "/api/yuki/achievements" && url.searchParams.get("userId");
+    if (userId) await this.achievement(userId);
+    if (url.pathname !== "/api/health") return super.fetch(request);
     return Response.json({ ok: await this.healthy() }, { headers: { ...this.corsHeaders(), "Cache-Control": "no-store" } });
   }
 }
