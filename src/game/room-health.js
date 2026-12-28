@@ -1,4 +1,5 @@
 // Pemeriksaan Firebase dan penghematan read. Saat Firebase mati, semua meja dibubarkan tanpa penalti.
+// Juga menyamarkan ID pemain lain sebelum dikirim ke HP.
 import { RemRoomDO as Base } from "./reveal.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -6,6 +7,70 @@ const CHECK_OK = 10 * 60 * 1000; // selama sehat cukup dicek tiap 10 menit (tiap
 const CHECK_FAIL = 20 * 1000;
 
 export class RemRoomDO extends Base {
+  constructor(state, env) {
+    super(state, env);
+    this.alias = {};
+    this.real = {};
+    state.blockConcurrencyWhile(async () => {
+      this.alias = (await state.storage.get("alias_v1")) || {};
+      for (const [id, code] of Object.entries(this.alias)) this.real[code] = id;
+    });
+  }
+
+  // ID asli -> kode samaran 12 digit (tetap sama untuk ID yang sama).
+  aliasFor(id) {
+    if (!this.alias[id]) {
+      const code = "8" + Array.from(crypto.getRandomValues(new Uint8Array(11)), (n) => n % 10).join("");
+      this.alias[id] = code;
+      this.real[code] = id;
+      this.state.storage.put("alias_v1", this.alias)?.catch?.((e) => console.error("samaran", e));
+    }
+    return this.alias[id];
+  }
+
+  maskOut(text, own) {
+    const ids = new Set((this.playerCache?.list || []).map((p) => p.userId));
+    const walk = (v, key) => {
+      if (typeof v === "string") {
+        if (key === "roomCode" || key === "code") return v;
+        if (ids.has(v)) return v === own ? v : this.aliasFor(v);
+        return v.replace(/\s*\(#(\d{6})\)/g, (m, id) => (id === own ? m : ""));
+      }
+      if (Array.isArray(v)) return v.map((x) => walk(x, key));
+      if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [ids.has(k) && k !== own ? this.aliasFor(k) : k, walk(x, k)]));
+      return v;
+    };
+    return JSON.stringify(walk(JSON.parse(text)));
+  }
+
+  unmask(text) {
+    return typeof text === "string" ? text.replace(/8\d{11}/g, (code) => this.real[code] || code) : text;
+  }
+
+  // Semua pesan keluar disamarkan, semua pesan masuk dikembalikan ke ID asli.
+  handleSocket(ws, ...rest) {
+    const self = this;
+    let own = "";
+    const wrapped = {
+      send(data) {
+        let out = data;
+        try {
+          const message = JSON.parse(data);
+          if (message.event === "authSuccess") own = message.data?.profile?.userId || own;
+          out = self.maskOut(data, self.wsMeta.get(wrapped)?.userId || own);
+        } catch (e) { console.error("samaran", e); }
+        ws.send(out);
+      },
+      close: (...args) => ws.close(...args),
+      accept: () => ws.accept?.(),
+      addEventListener: (type, fn, options) =>
+        ws.addEventListener(type, type === "message" ? (ev) => fn({ type, data: self.unmask(ev.data), target: wrapped }) : fn, options),
+      removeEventListener: () => {},
+      get readyState() { return ws.readyState; },
+    };
+    return super.handleSocket(wrapped, ...rest);
+  }
+
   // Id trisRem/ossRem sekarang berarti Tris Ace/Oss Ace: hitungan lama (kartu 2) dihapus sekali.
   async achievement(userId) {
     const a = await super.achievement(userId);
