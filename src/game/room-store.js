@@ -113,6 +113,8 @@ export class RemRoomDO extends Base {
       const item = { ...old, id, name, price: Math.max(0, Math.floor(Number(body.price) || 0)) };
       if (code) Object.assign(item, { trigger, type: trigger === "papan" || trigger === "logo" ? "aksesoris" : "efek" });
       item.type ||= "efek";
+      // Kode JavaScript untuk logo barang di Store.
+      if (body.iconCode !== undefined) item.iconCode = String(body.iconCode).slice(0, 20000);
       if (old) this.items = this.items.map((i) => (i.id === id ? item : i));
       else this.items = [...this.items, item];
       if (code) codes[id] = code;

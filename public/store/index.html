@@ -72,17 +72,28 @@ return \`
   }
 \`;
 `],
-  logo: ["Logo", `// Kembalikan teks SVG atau alamat gambar (https://... .png). Logo hanya terlihat oleh pemakainya.
+};
+
+// Contoh kode logo barang.
+const ICON = `// Logo barang di Store. Kembalikan emoji, teks SVG, alamat gambar (https://...), atau elemen HTML.
 return \`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect width="100" height="100" rx="22" fill="#1e3a8a"/>
   <text x="50" y="68" font-size="52" text-anchor="middle">👑</text>
 </svg>\`;
-`],
-};
+`;
+
+function showIcon(box, code) {
+  box.replaceChildren();
+  let out = new Function(code)() || "";
+  if (out instanceof Node) return box.append(out);
+  out = String(out).trim();
+  if (out.startsWith("<svg")) out = "data:image/svg+xml," + encodeURIComponent(out);
+  if (/^(https:|data:image\/|\/)/.test(out)) box.append(el("img", { src: out, alt: "", style: "max-height:100%;max-width:100%" }));
+  else box.textContent = out.slice(0, 12);
+}
 
 function list() {
   demo.style.display = "none";
-  demo.style.background = "";
   skin.textContent = "";
   const add = Object.entries(FORMATS).map(([trigger, [label, code]]) => btn("+ " + label, () => edit({ name: "", price: 1000, trigger }, code)));
   const items = data.items.map((i) => btn(`${i.name} · ${i.price} koin${data.code[i.id] ? " · berkode" : " · bawaan"}`, () => edit(i, data.code[i.id] || ""), "gray"));
@@ -95,31 +106,35 @@ function edit(item, code) {
   const name = el("input", { placeholder: "Nama item", value: item.name, maxLength: 60 });
   const price = el("input", { type: "number", min: 0, value: item.price });
   const area = el("textarea", { value: code, spellcheck: false, placeholder: "Item bawaan: kosongkan untuk memakai efek aslinya." });
-  const trigger = item.trigger || (item.id?.startsWith("meja-") ? "papan" : item.id?.startsWith("logo-") ? "logo" : "");
+  const trigger = item.trigger || (item.id?.startsWith("meja-") ? "papan" : "");
   const kind = el("select", {}, ...Object.entries(FORMATS).map(([value, [textContent]]) => el("option", { value, textContent })));
   kind.value = trigger || "rem";
   kind.style.cssText = "width:100%;min-height:42px;border-radius:10px;background:#060d1c;color:#fff;border:1px solid #334155;padding:0 10px";
+  const iconArea = el("textarea", { value: item.iconCode || ICON, spellcheck: false });
+  iconArea.style.minHeight = "170px";
+  const preview = el("div", { style: "height:96px;display:flex;align-items:center;justify-content:center;font-size:44px;border-radius:12px;background:#060d1c" });
+  const drawIcon = () => {
+    try { showIcon(preview, iconArea.value); return true; }
+    catch (e) { say("Kode logo salah: " + e.message); return false; }
+  };
+  iconArea.oninput = () => say("");
+  drawIcon();
   const check = () => {
     try { return new Function("ctx", area.value); }
     catch (e) { say("Kode salah: " + e.message); return null; }
   };
   const test = () => {
     const fn = check();
-    if (!fn) return;
+    if (!fn || !drawIcon()) return;
     try {
       const out = fn({ by: "Contoh", rank: "A", len: 5 });
       if (kind.value === "papan") { demo.style.display = "block"; skin.textContent = String(out || "").replaceAll("#tb", "#demo"); }
-      if (kind.value === "logo") {
-        const url = String(out || "").trim();
-        demo.style.display = "block";
-        demo.style.background = `#14532d url(${JSON.stringify(url.startsWith("<svg") ? "data:image/svg+xml," + encodeURIComponent(url) : url)}) center/contain no-repeat`;
-      }
       say("Kode jalan.");
     } catch (e) { say("Kode error: " + e.message); }
   };
   const save = async () => {
-    if (area.value && !check()) return;
-    const out = await api("/api/yuki/store", { id: item.id, name: name.value, price: price.value, trigger: kind.value, code: area.value });
+    if ((area.value && !check()) || !drawIcon()) return;
+    const out = await api("/api/yuki/store", { id: item.id, name: name.value, price: price.value, trigger: kind.value, code: area.value, iconCode: iconArea.value });
     if (out.ok) { await load(); say("Tersimpan. Pemain melihatnya setelah memuat ulang halaman."); }
   };
   const remove = btn("Hapus item", async () => {
@@ -128,7 +143,8 @@ function edit(item, code) {
     if (out.ok) { await load(); say("Item dihapus."); }
   }, "red");
   view.replaceChildren(el("div", { className: "card" }, el("label", { textContent: "Nama" }), name, el("label", { textContent: "Harga koin" }), price,
-    el("label", { textContent: "Jenis" }), kind, el("label", { textContent: "Kode JavaScript" }), area,
+    el("label", { textContent: "Jenis" }), kind, el("label", { textContent: "Logo barang (JavaScript)" }), iconArea, preview,
+    el("label", { textContent: "Kode efek / papan (JavaScript)" }), area,
     el("div", { className: "row" }, btn("Coba", test, "gray"), btn("Simpan", save)), ...(item.id ? [remove] : []), btn("Kembali", list, "gray")));
 }
 

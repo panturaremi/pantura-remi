@@ -21,7 +21,7 @@
     .toko-rak{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
     .toko-item{display:grid;gap:10px;align-content:space-between;padding:14px;border-radius:18px;background:#17243d;border:1px solid #26364f;text-align:center}
     .toko-item.dipakai{border-color:#22c55e}
-    .toko-gambar{height:84px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:40px;background:radial-gradient(circle,#2b3a55,#0f1a2e)}
+    .toko-gambar{overflow:hidden;height:84px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:40px;background:radial-gradient(circle,#2b3a55,#0f1a2e)}
     .toko-pesan{padding:14px;border-radius:14px;background:#14532d;display:grid;gap:10px;text-align:center}`));
   const skin = el("style"); document.head.append(skin);
   let view = "", tab = "efek", shop = null;
@@ -29,6 +29,20 @@
   const kind = (item) => (item.type === "aksesoris" ? "aksesoris" : "efek");
   const icon = (item) => (item.id === "meja-hijau" ? "🟩" : item.id === "meja-coklat" ? "🟫" : kind(item) === "aksesoris" ? "🎨" : item.type === "sound" || item.trigger === "rem" ? "⚡" : item.id === "fx-flush" || item.trigger === "flush" ? "🌊" : "👑");
   const div = (cls, ...kids) => { const n = el("div", "", ...kids); n.className = cls; return n; };
+  // Logo barang: hasil kodenya boleh emoji, teks SVG, alamat gambar, atau elemen HTML.
+  function picture(item) {
+    let out = "";
+    try { if (item.iconCode) out = new Function(item.iconCode)() || ""; } catch (e) { console.error("logo " + item.id, e); }
+    if (out instanceof Node) return div("toko-gambar", out);
+    out = String(out).trim();
+    if (out.startsWith("<svg")) out = "data:image/svg+xml," + encodeURIComponent(out);
+    if (!/^(https:|data:image\/|\/)/.test(out)) return div("toko-gambar", out.slice(0, 12) || icon(item));
+    const img = el("img");
+    img.src = out;
+    img.alt = "";
+    img.style.cssText = "max-width:100%;max-height:100%";
+    return div("toko-gambar", img);
+  }
   const close = () => { view = ""; layer.style.display = "none"; layer.classList.remove("toko-layer"); };
 
   function draw() {
@@ -43,7 +57,7 @@
       const action = !store ? btn(on ? "Lepas" : "Pakai", () => send("equipItem", { id: i.id }), on ? "" : "btn-gold")
         : has ? btn("✅ Ada di Backpack", () => open("bag", kind(i)))
         : btn(`Beli ${i.price} koin`, () => send("buyItem", { id: i.id }), "btn-gold");
-      return div(!store && on ? "toko-item dipakai" : "toko-item", div("toko-gambar", icon(i)), el("b", i.name), action);
+      return div(!store && on ? "toko-item dipakai" : "toko-item", picture(i), el("b", i.name), action);
     });
     const tabs = div("toko-tab", ...[["efek", "Efek Kartu"], ["aksesoris", "Aksesoris"]].map(([key, name]) => btn(name, () => { tab = key; draw(); }, tab === key ? "btn-gold" : "")));
     const count = (label, n) => div("", el("b", String(n)), label);
