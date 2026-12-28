@@ -71,7 +71,7 @@ if (location.hostname.startsWith("yuki.")) {
   }).observe(document.body, { childList: true });
 
   // Muat modul tampilan dan permainan.
-  for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/api/store/items.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js", "/akun.js", "/maintenance.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
+  for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/api/store/items.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js", "/akun.js", "/maintenance.js", "/bahasa.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
   // Nama achievement baru, dan ID pemain lain disembunyikan. ID sendiri ("Akun: ...") tetap tampil.
   new MutationObserver(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
