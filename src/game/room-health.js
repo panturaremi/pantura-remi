@@ -1,16 +1,20 @@
 // Pemeriksaan Firebase dan penghematan read. Saat Firebase mati, semua meja dibubarkan tanpa penalti.
-// Juga menyamarkan ID pemain lain sebelum dikirim ke HP.
+// Juga menyamarkan ID pemain lain dan menahan login setelah 3 kali gagal.
 import { RemRoomDO as Base } from "./reveal.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const CHECK_OK = 10 * 60 * 1000; // selama sehat cukup dicek tiap 10 menit (tiap cek = 1 read)
 const CHECK_FAIL = 20 * 1000;
+const MAX_FAIL = 3, LOCK_MS = 60 * 1000;
+// Hanya ID 6 digit yang disamarkan. Akun bot (ID 1-6) sama dengan angka kartu.
+const isPlayerId = (v) => /^\d{6}$/.test(v);
 
 export class RemRoomDO extends Base {
   constructor(state, env) {
     super(state, env);
     this.alias = {};
     this.real = {};
+    this.logins = new Map();
     state.blockConcurrencyWhile(async () => {
       this.alias = (await state.storage.get("alias_v1")) || {};
       for (const [id, code] of Object.entries(this.alias)) this.real[code] = id;
@@ -29,7 +33,7 @@ export class RemRoomDO extends Base {
   }
 
   maskOut(text, own) {
-    const ids = new Set((this.playerCache?.list || []).map((p) => p.userId));
+    const ids = new Set((this.playerCache?.list || []).map((p) => p.userId).filter(isPlayerId));
     const walk = (v, key) => {
       if (typeof v === "string") {
         if (key === "roomCode" || key === "code") return v;
@@ -47,24 +51,57 @@ export class RemRoomDO extends Base {
     return typeof text === "string" ? text.replace(/8\d{11}/g, (code) => this.real[code] || code) : text;
   }
 
+  // Nama akun yang sedang dicoba, atau "" kalau pesan ini bukan login.
+  loginName(text) {
+    try {
+      const { event, data } = JSON.parse(text);
+      if (event !== "loginAccount" && event !== "loginByName") return "";
+      return String(data?.username || data?.email || "").trim().toLowerCase();
+    } catch { return ""; }
+  }
+
   // Semua pesan keluar disamarkan, semua pesan masuk dikembalikan ke ID asli.
   handleSocket(ws, ...rest) {
     const self = this;
-    let own = "";
+    let own = "", trying = "";
     const wrapped = {
       send(data) {
         let out = data;
         try {
           const message = JSON.parse(data);
-          if (message.event === "authSuccess") own = message.data?.profile?.userId || own;
+          if (message.event === "authSuccess") {
+            own = message.data?.profile?.userId || own;
+            self.logins.delete(trying);
+            trying = "";
+          }
+          if (message.event === "authError" && trying && /salah|tidak ditemukan|belum terdaftar/i.test(String(message.data))) {
+            const record = self.logins.get(trying) || { fails: 0, until: 0 };
+            record.fails++;
+            if (record.fails >= MAX_FAIL) Object.assign(record, { fails: 0, until: Date.now() + LOCK_MS });
+            self.logins.set(trying, record);
+            trying = "";
+          }
           out = self.maskOut(data, self.wsMeta.get(wrapped)?.userId || own);
         } catch (e) { console.error("samaran", e); }
         ws.send(out);
       },
       close: (...args) => ws.close(...args),
       accept: () => ws.accept?.(),
-      addEventListener: (type, fn, options) =>
-        ws.addEventListener(type, type === "message" ? (ev) => fn({ type, data: self.unmask(ev.data), target: wrapped }) : fn, options),
+      addEventListener: (type, fn, options) => {
+        if (type !== "message") return ws.addEventListener(type, fn, options);
+        ws.addEventListener(type, (ev) => {
+          const data = self.unmask(ev.data), name = self.loginName(data);
+          const left = name ? Math.ceil(((self.logins.get(name)?.until || 0) - Date.now()) / 1000) : 0;
+          if (left > 0) {
+            // Listener tiap lapisan menerima pesan yang sama, cukup satu balasan.
+            if (!ev.lockedSent) ws.send(JSON.stringify({ event: "authError", data: `Terlalu banyak percobaan. Coba lagi dalam ${left} detik.` }));
+            ev.lockedSent = true;
+            return;
+          }
+          if (name) trying = name;
+          fn({ type, data, target: wrapped });
+        }, options);
+      },
       removeEventListener: () => {},
       get readyState() { return ws.readyState; },
     };
