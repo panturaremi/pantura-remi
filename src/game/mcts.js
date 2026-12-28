@@ -1,11 +1,24 @@
 // Geng Berbakat: Information Set MCTS. Bot tidak mengintip kartu lawan; kartu yang belum terlihat diacak tiap simulasi.
 import { RemRoomDO as Base } from "./achievement.js";
-import { RANKS, SUITS } from "./rules.js";
+import { RANKS, SERIES_RANKS, SUITS } from "./rules.js";
 
 const ITERATIONS = 1500; // Date.now() tidak maju saat Worker sedang menghitung, jadi dibatasi jumlah.
+const REM_RISK = 0.02; // REM ditahan kalau peluang lawan memegang BOM di atas 2%
 const DECK = RANKS.flatMap((rank, r) => SUITS.map((suit, s) => ({ id: `${rank}${suit}`, rank, suit, power: r * 4 + s })));
 const isBomb = (c) => c.type === "FOUR" || (c.type === "STRAIGHT_FLUSH" && c.len >= 5);
 const keyOf = (move) => (move ? move.cards.map((c) => c.id).sort().join() : "pass");
+const isTwo = (move) => move && move.cards.length === 1 && move.cards[0].rank === "2";
+
+// Forth (hanya untuk REM pertama) atau seri flush 5+.
+function hasBomb(hand, forth) {
+  const count = {};
+  for (const c of hand) count[c.rank] = (count[c.rank] || 0) + 1;
+  if (forth && Object.values(count).includes(4)) return true;
+  return SUITS.some((suit) => {
+    let run = 0;
+    return SERIES_RANKS.some((r) => (run = hand.some((c) => c.suit === suit && c.rank === r) ? run + 1 : 0) >= 5);
+  });
+}
 
 export class RemRoomDO extends Base {
   startRoomGame(room, opts) {
@@ -26,11 +39,31 @@ export class RemRoomDO extends Base {
 
   legal(sim) {
     const hand = sim.hands[sim.turn], key = sim.players[sim.turn].key;
-    const view = { players: sim.players, turnIdx: sim.turn, remActive: sim.rem !== null, remHolderKey: sim.rem, freeDiscardForKey: sim.free };
+    const view = { players: sim.players, turnIdx: sim.turn, remActive: sim.rem !== null, remHolderKey: sim.rem, freeDiscardForKey: sim.free, remSeq: sim.remSeq, firstRemBombed: sim.firstRemBombed };
     const moves = sim.combos[sim.turn].filter((o) => o.cards.every((c) => hand.has(c.id))
       && (!sim.three || o.cards.some((c) => c.id === "3♦")) && this.canBeat(o.combo, sim.last, view) && view.players[sim.turn].key === key);
     if (sim.last && !sim.three) moves.push(null);
-    return moves;
+    // Jangan membuang 2 sebagai REM selama ancaman BOM masih nyata, kecuali lawan hampir habis.
+    if (this.avoidRem !== key || sim.free === key || hand.size === 1) return moves;
+    if (sim.players.some((p, i) => !p.bot && sim.hands[i].size <= 2)) return moves;
+    const safe = moves.filter((m) => !isTwo(m));
+    return safe.length ? safe : moves;
+  }
+
+  // Peluang ada lawan manusia yang memegang BOM, dihitung hanya dari kartu yang belum terlihat.
+  remRisk(room, bot, samples = 400) {
+    const first = !room.remSeq;
+    if (room.noBomb || (!first && !room.firstRemBombed)) return 0;
+    const known = new Set([...(room.played || []), ...(room.hands[bot.key] || []).map((c) => c.id)]);
+    const pool = DECK.filter((c) => !known.has(c.id));
+    const sizes = room.players.filter((p) => !p.bot).map((p) => (room.hands[p.key] || []).length);
+    let hits = 0;
+    for (let s = 0; s < samples; s++) {
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      let at = 0;
+      if (sizes.some((n) => hasBomb(pool.slice(at, (at += n)), first))) hits++;
+    }
+    return hits / samples;
   }
 
   // Meniru applyPlay dan applyPass.
@@ -53,7 +86,7 @@ export class RemRoomDO extends Base {
       else if (sim.rem !== null && isBomb(combo)) sim.winner = sim.turn;
     }
     if (!hand.size) sim.winner = sim.turn;
-    if (!discard && combo.type === "SINGLE" && combo.rank === "2") sim.rem = key;
+    if (!discard && combo.type === "SINGLE" && combo.rank === "2") { sim.rem = key; sim.remSeq++; }
     sim.last = discard ? { type: "SINGLE", len: 1, top: -1, suit: cards[0].suit, rank: "3" } : combo;
     sim.leader = sim.turn; sim.passes = 0; sim.turn = (sim.turn + 1) % n;
   }
@@ -80,6 +113,7 @@ export class RemRoomDO extends Base {
     return {
       players: room.players, turn: me, winner: null, passes: room.passCount || 0, leader: leader < 0 ? null : leader,
       last: room.lastPlay, rem: room.remActive ? room.remHolderKey : null, free: room.freeDiscardForKey, three: !!room.requireThreeDiamond,
+      remSeq: room.remSeq || 0, firstRemBombed: !!room.firstRemBombed,
       hands: hands.map((h) => new Set(h.map((c) => c.id))), combos: hands.map((h) => this.combosOf(h)),
     };
   }
@@ -136,7 +170,10 @@ export class RemRoomDO extends Base {
       for (const p of room.players) if (!p.bot) this.emitToUser(p.key, "botTalk", { name: bot.name, text });
     }
     let choice = null;
-    try { choice = this.search(room, bot, Math.round(ITERATIONS * (level / 9) ** 2)); } catch (e) { console.error("mcts", e); }
+    try {
+      this.avoidRem = level === 9 && this.remRisk(room, bot) > REM_RISK ? bot.key : null;
+      choice = this.search(room, bot, Math.round(ITERATIONS * (level / 9) ** 2));
+    } catch (e) { console.error("mcts", e); } finally { this.avoidRem = null; }
     if (!choice) return super.botMove(room, bot);
     if (!choice.move) return this.applyPass(room, bot, false);
     return this.applyPlay(room, bot, choice.move.cards);
