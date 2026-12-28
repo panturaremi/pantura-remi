@@ -98,7 +98,7 @@ export class RemRoomDO extends Base {
           ...info, points: p.rankPoints, wins: p.wins, losses: p.losses, bom,
           position: rows.findIndex((x) => x.userId === p.userId) + 1,
           online: this.isUserOnline(this.norm(p.username)),
-          achievement: { best: getRankTierInfo(Math.max(record.peak, p.rankPoints)).name, feats: record.feats, cupu: !!cupu.done, berbakat: berbakat.wins },
+          achievement: { best: getRankTierInfo(Math.max(record.peak, p.rankPoints)).name, feats: record.feats, at: record.gangs.at || {}, cupu: !!cupu.done, tamatBerbakat: !!record.gangs.berbakatDone, berbakat: berbakat.wins },
         } });
       } catch (e) { console.error("room-board", e); }
     });

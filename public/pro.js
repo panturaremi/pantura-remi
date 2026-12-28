@@ -29,12 +29,17 @@
 
   // Achievement pemain, terlihat juga oleh orang lain.
   const FEATS = [["flush5", "Seri Flush 5+"], ["trisRem", "Tris Ace"], ["ossRem", "Oss Ace"], ["forthAce", "Forth Ace"], ["forthRem", "Forth REM"], ["cleanCard", "Clean Card"], ["perfectCard", "Perfect Card"]];
+  // Waktu pertama didapat, dalam WIB (UTC+7).
+  const when = (t) => (t ? `${new Date(t).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })} WIB` : "Waktu tidak tercatat");
   function badges(a) {
     if (!a) return [];
-    const got = FEATS.filter(([id]) => a.feats[id]).map(([id, name]) => `🏅 ${name} ×${a.feats[id]}`);
-    if (a.cupu) got.push("🏅 Menamatkan Geng Cupu");
-    if (a.berbakat) got.push(`🏅 Mengalahkan Geng Berbakat ×${a.berbakat}`);
-    return [el("div", "pm-stat", "", el("b", "", "Achievement"), el("div", "", `Tier tertinggi: ${a.best}`), ...(got.length ? got : ["Belum ada rekor lain"]).map((t) => el("div", "", t)))];
+    const at = a.at || {}, entry = (text, id) => el("div", "", text, el("small", "", when(at[id])));
+    const got = FEATS.filter(([id]) => a.feats[id]).map(([id, name]) => entry(`🏅 ${name} ×${a.feats[id]}`, id));
+    if (a.cupu) got.push(entry("🏅 Menamatkan Geng Cupu", "cupu"));
+    if (a.tamatBerbakat) got.push(entry("🏅 Menamatkan Geng Berbakat", "berbakat"));
+    if (a.berbakat) got.push(el("div", "", `🏅 Mengalahkan Geng Berbakat ×${a.berbakat}`));
+    got.forEach((node) => { const time = node.querySelector("small"); if (time) time.style.cssText = "display:block;opacity:.7"; });
+    return [el("div", "pm-stat", "", el("b", "", "Achievement"), el("div", "", `Tier tertinggi: ${a.best}`), ...(got.length ? got : [el("div", "", "Belum ada rekor lain")]))];
   }
 
   // Isi profil, sama dengan tampilan profil sendiri.
