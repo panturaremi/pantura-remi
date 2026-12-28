@@ -62,8 +62,10 @@ export class RemRoomDO extends Base {
 
   async finishMatch(room, ...rest) {
     const oldest = {};
+    // Kartu tertinggi adalah As; 2 dihitung paling rendah.
+    const value = (card) => (card.rank === "2" ? card.power - 100 : card.power);
     for (const p of room.players) {
-      const top = [...(room.hands?.[p.key] || [])].sort((a, b) => b.power - a.power)[0];
+      const top = [...(room.hands?.[p.key] || [])].sort((a, b) => value(b) - value(a))[0];
       oldest[p.name] = top?.id || "-";
     }
     this.oldestNow = oldest;

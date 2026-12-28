@@ -81,11 +81,24 @@ export class RemRoomDO extends Base {
     return result;
   }
 
-  // Setelah BOM hangus tidak ada yang bisa membalas REM, jadi pemegangnya langsung main lagi.
   async applyPlay(room, player, picked) {
     const hangus = room.noBomb;
+    const two = picked.length === 1 && picked[0].rank === "2";
+    const discard = two && room.freeDiscardForKey === player.key;
     const result = await super.applyPlay(room, player, picked);
-    if (hangus && picked.length === 1 && picked[0].rank === "2" && room.remActive && room.remHolderKey === player.key) await this.grantFree(room, player);
+    if (!two || !room.remActive || room.remHolderKey !== player.key) return result;
+    if (discard) {
+      // Buang 2 lagi setelah REM: jadi kartu 2 biasa, bukan REM dan tidak membuat dominan.
+      if (room.started) {
+        Object.assign(room, { remActive: false, remHolderKey: null });
+        this.markDirty();
+        await this.persist();
+        await this.broadcastRoomState(room);
+      }
+    } else if (hangus) {
+      // Setelah BOM hangus tidak ada yang bisa membalas REM, jadi pemegangnya langsung main lagi.
+      await this.grantFree(room, player);
+    }
     return result;
   }
 
