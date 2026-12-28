@@ -2,20 +2,37 @@
 import { RemRoomDO as Base } from "./room-health.js";
 
 const LOCK = 10 * 60 * 1000;
-const TRIGGERS = ["rem", "oss", "flush", "papan"];
+const TRIGGERS = ["rem", "oss", "flush", "papan", "logo"];
+// Jenis barang: di Backpack hanya satu per jenis yang bisa dipakai.
+const BUILTIN = { "fx-petir": "rem", "fx-oss-ace": "oss", "fx-flush": "flush" };
+const groupOf = (id, item) => item?.trigger || BUILTIN[id] || (id.startsWith("meja-") ? "papan" : id.startsWith("logo-") ? "logo" : id);
 
 // Bagian tetap dari berkas gabungan: menjalankan kode tiap item secara terpisah.
 const RUNTIME = `(() => {
-  const effects = {}, boards = {}, skin = document.createElement("style");
+  const effects = {}, boards = {}, logos = {}, skin = document.createElement("style");
   document.head.append(skin);
+  // Komputer: meja dipadatkan supaya semua tombol muat di layar.
+  const desktop = document.createElement("style");
+  desktop.textContent = "@media (pointer:fine){body #tb{overflow-y:auto}body #tb .acts{grid-template-columns:repeat(4,1fr)}body #tb .acts button{min-height:44px;font-size:15px}body #tb .seat{min-height:44px;padding-top:3px;padding-bottom:3px}body #tb .hand .c{height:56px}body #tb .hand{margin-bottom:2px}body #tb .stack{height:72px}body #tb .stack .c,body #tb .show .c,body #tb .blank{width:36px;height:52px}body #tb .big{font-size:28px}}@media (pointer:fine) and (max-height:700px){html{zoom:.93!important}}@media (pointer:fine) and (max-height:600px){html{zoom:.82!important}}";
+  document.head.append(desktop);
   const add = (id, trigger, code) => {
-    try { (trigger === "papan" ? boards : effects)[id] = new Function("ctx", code); }
+    try { ({ papan: boards, logo: logos }[trigger] || effects)[id] = new Function("ctx", code); }
     catch (e) { console.error("item " + id, e); }
   };
   const run = (fn, ctx) => { try { return fn?.(ctx); } catch (e) { console.error("item", e); } };
   window.addEventListener("pantura:ws-event", (e) => {
     const { event, data } = e.detail;
-    if (event === "shopData") skin.textContent = data.equipped.map((id) => run(boards[id]) || "").join("\\n");
+    if (event === "shopData") {
+      const css = data.equipped.map((id) => run(boards[id]) || "");
+      // Logo: kode mengembalikan alamat gambar atau teks SVG.
+      for (const id of data.equipped) {
+        let url = String(run(logos[id]) || "").trim();
+        if (!url) continue;
+        if (url.startsWith("<svg")) url = "data:image/svg+xml," + encodeURIComponent(url);
+        css.push(".brand::before,.ov .box::before{background-image:url(" + JSON.stringify(url) + ")!important}");
+      }
+      skin.textContent = css.join("\\n");
+    }
     if (event === "storeFx") run(effects[data.id], data);
   });
 `;
@@ -51,6 +68,18 @@ export class RemRoomDO extends Base {
     if (this.items.some((i) => this.removed.has(i.id))) this.items = this.items.filter((i) => !this.removed.has(i.id));
   }
 
+  async saveBag(userId) {
+    await this.shop();
+    const bag = this.inv[userId];
+    if (bag) {
+      // Yang dipakai terakhir menggantikan barang lain yang sejenis.
+      const worn = new Map();
+      for (const id of bag.equipped) worn.set(groupOf(id, this.items.find((i) => i.id === id)), id);
+      bag.equipped = bag.equipped.filter((id) => [...worn.values()].includes(id));
+    }
+    return super.saveBag(userId);
+  }
+
   async storeCode() {
     return (this.codes ||= (await this.state.storage.get("store_code_v1")) || {});
   }
@@ -80,9 +109,9 @@ export class RemRoomDO extends Base {
       if (code.length > 20000) return fail("Kode maksimal 20.000 karakter.");
       if (code && !TRIGGERS.includes(trigger)) return fail("Jenis item tidak dikenal.");
       // Awalan id menentukan cara pakai: hanya satu papan meja yang terpasang.
-      id ||= `${trigger === "papan" ? "meja" : "fx"}-${Date.now().toString(36)}`;
+      id ||= `${trigger === "papan" ? "meja" : trigger === "logo" ? "logo" : "fx"}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
       const item = { ...old, id, name, price: Math.max(0, Math.floor(Number(body.price) || 0)) };
-      if (code) Object.assign(item, { trigger, type: trigger === "papan" ? "aksesoris" : "efek" });
+      if (code) Object.assign(item, { trigger, type: trigger === "papan" || trigger === "logo" ? "aksesoris" : "efek" });
       item.type ||= "efek";
       if (old) this.items = this.items.map((i) => (i.id === id ? item : i));
       else this.items = [...this.items, item];
