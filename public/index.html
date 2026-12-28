@@ -4,6 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Pantura Remi — Rem 13 Kartu</title>
+  <!-- Halaman baru ditampilkan setelah semua skrip siap, supaya menu mentah tidak berkedip. -->
+  <style>html:not(.siap) body{visibility:hidden}#btnCancelClassic{display:none!important}</style>
+  <script>
+    (function () {
+      var show = function () { document.documentElement.classList.add("siap"); };
+      addEventListener("load", function () { setTimeout(show, 150); });
+      setTimeout(show, 6000);
+    })();
+  </script>
   <style>
     :root{
       --bg:#062819;--panel:#0b1524;--card:#111c2e;--line:#26364d;
