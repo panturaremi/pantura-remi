@@ -6,6 +6,13 @@
   const line = (tag, text, css = "") => Object.assign(document.createElement(tag), { textContent: text, style: css });
   cover.append(line("div", "🛠️", "font-size:64px"), line("h2", "Server sedang maintenance!!!", "margin:0;color:#ffd21a"),
     line("div", "Semua permainan dihentikan. Halaman ini kembali sendiri setelah server normal."));
+  // Jalan ke Mode Cadangan selagi server utama mati.
+  const backup = line("button", "🛟 Main di Mode Cadangan", "padding:12px 18px;border:0;border-radius:12px;background:#eab308;color:#0b1524;font-weight:800");
+  backup.onclick = () => {
+    const open = [...document.querySelectorAll("button")].find((b) => b !== backup && b.textContent.includes("Mode Cadangan"));
+    if (open) { cover.style.display = "none"; open.click(); }
+  };
+  cover.append(backup);
   document.body.append(cover);
 
   function shut() {
