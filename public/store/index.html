@@ -30,7 +30,7 @@ const say = (text) => { document.getElementById("msg").textContent = text; };
 async function api(path, body) {
   const res = await fetch(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
   const out = await res.json().catch(() => ({}));
-  if (!out.ok) say(out.error || "Gagal. Buka halaman ini lewat subdomain store.");
+  if (!out.ok) say(out.error || "Gagal. Coba muat ulang panel admin.");
   return out;
 }
 
@@ -153,12 +153,12 @@ async function load() {
   if (out.ok) { data = out; say(""); list(); }
 }
 
-const user = el("input", { placeholder: "Username admin", autocomplete: "username" });
-const pass = el("input", { type: "password", placeholder: "Password admin", autocomplete: "current-password" });
-view.append(el("div", { className: "card" }, user, pass, btn("Masuk", async () => {
-  const out = await api("/api/admin/login", { username: user.value, password: pass.value });
-  if (out.ok) { token = out.token; load(); }
-})));
+// Store hanya dipakai lewat tab Store di panel admin, memakai sesi panel.
+try { if (window.parent !== window) token = window.parent.token || ""; } catch {}
+if (token) {
+  view.append(el("div", { className: "card" }, el("div", { textContent: "Memuat store..." }), btn("Muat ulang", () => load(), "gray")));
+  load();
+} else view.append(el("div", { className: "card", textContent: "Buka store lewat tab Store di panel admin." }));
 </script>
 </body>
 </html>

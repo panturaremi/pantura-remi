@@ -70,6 +70,15 @@ if (location.hostname.startsWith("yuki.")) {
     }
   }).observe(document.body, { childList: true });
 
+  // Urutan kartu di tangan: 2 paling kiri (terendah), As paling kanan (tertinggi). Dipasang sebelum modul meja.
+  // Salinan baru, supaya urutan asli di permainan VS AI tidak berubah.
+  window.addEventListener("pantura:ws-event", (e) => {
+    const { event, data } = e.detail;
+    if (event !== "gameState" || !data.myHand) return;
+    const value = (card) => (card.rank === "2" ? card.power - 100 : card.power);
+    data.myHand = [...data.myHand].sort((a, b) => value(a) - value(b));
+  }, true);
+
   // Muat modul tampilan dan permainan.
   for (const src of ["/brand.js", "/rooms.js", "/lobby.js", "/account.js", "/polish.js", "/store/store.js", "/api/store/items.js", "/ui.js", "/offline.js", "/forth.js", "/extra.js", "/challenge.js", "/achievement.js", "/tweaks.js", "/pro.js", "/cadangan.js", "/fixes.js", "/afk.js", "/resync.js", "/aturan.js", "/tampilan.js", "/koin.js", "/akun.js", "/maintenance.js", "/bahasa.js"]) document.head.append(Object.assign(document.createElement("script"), { src }));
   // Nama achievement baru, dan ID pemain lain disembunyikan. ID sendiri ("Akun: ...") tetap tampil.
