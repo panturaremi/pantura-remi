@@ -115,10 +115,11 @@
   run();
 
   // ---------- Suara ----------
+  // Istilah kartu (seri, tris, forth, full house, rem) tetap asli; hanya angka dan ucapan lain yang diterjemahkan.
   const WORDS = {
-    "seri flas": ["straight flush", "ストレートフラッシュ"], "ful haus": ["full house", "フルハウス"], seri: ["straight", "ストレート"], tris: ["triple", "スリーカード"], for: ["four", "フォーカード"],
+    "seri flas": ["seri flush", "セリフラッシュ"], "ful haus": ["full house", "フルハウス"], seri: ["seri", "セリ"], tris: ["tris", "トリス"], for: ["forth", "フォース"],
     sepuluh: ["ten", "じゅう"], sembilan: ["nine", "きゅう"], delapan: ["eight", "はち"], tujuh: ["seven", "なな"], enam: ["six", "ろく"], lima: ["five", "ご"], empat: ["four", "よん"], tiga: ["three", "さん"], dua: ["two", "に"], satu: ["one", "いち"],
-    kuin: ["queen", "クイーン"], king: ["king", "キング"], jek: ["jack", "ジャック"], as: ["ace", "エース"], rem: ["brake", "レム"], lewat: ["pass", "パス"], skip: ["pass", "パス"], go: ["go", "ゴー"], victory: ["victory", "勝利"], defeat: ["defeat", "敗北"],
+    kuin: ["queen", "クイーン"], king: ["king", "キング"], jek: ["jack", "ジャック"], as: ["ace", "エース"], rem: ["rem", "レム"], lewat: ["pass", "パス"], skip: ["pass", "パス"], go: ["go", "ゴー"], victory: ["victory", "勝利"], defeat: ["defeat", "敗北"],
   };
   const words = new RegExp(`\\b(${Object.keys(WORDS).join("|")})\\b`, "gi");
   if (window.speechSynthesis) {
