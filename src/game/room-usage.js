@@ -23,6 +23,25 @@ globalThis.fetch = async (input, init) => {
 };
 
 export class RemRoomDO extends Base {
+  // Login pemain cukup dibatasi "3 kali salah berturut-turut = jeda 1 menit" (room-health).
+  // Pembatas lama 10 menit ikut menghitung login yang berhasil, jadi tidak dipakai per akun.
+  allow(key, max) {
+    if (key.startsWith("login:") || key.startsWith("login-who:")) return true;
+    // Batas longgar per IP tetap ada untuk menahan serangan ke banyak akun.
+    return super.allow(key, key.startsWith("login-ip:") ? 100 : max);
+  }
+
+  // Satu pesan diteruskan ke tiap lapisan, jadi pemeriksaannya cukup sekali supaya tidak terhitung berkali-kali.
+  gate(ws, ev, ip) {
+    this.gated ||= new WeakMap();
+    const last = this.gated.get(ws);
+    if (last?.data === ev.data) return last.result;
+    const entry = { data: ev.data, result: super.gate(ws, ev, ip) };
+    this.gated.set(ws, entry);
+    setTimeout(() => { if (this.gated.get(ws) === entry) this.gated.delete(ws); }, 0);
+    return entry.result;
+  }
+
   async supabase(path, init = {}) {
     const key = this.env.SUPABASE_KEY;
     const res = await inner(`${this.env.SUPABASE_URL}/rest/v1/${path}`, { ...init, headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...init.headers } });
