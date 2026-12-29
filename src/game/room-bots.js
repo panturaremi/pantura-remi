@@ -1,0 +1,111 @@
+// Bot Pro yang dikelola admin, rekor bot melawan pemain, dan peringatan kredit skor.
+import { RemRoomDO as Base } from "./room-usage.js";
+import { getRankTierInfo } from "./ranks.js";
+
+const START = 3000;
+const newBot = (name, points = START) => ({ id: name.toLowerCase(), name, points, wins: 0, streak: 0, best: 0 });
+
+export class RemRoomDO extends Base {
+  async ensureLoaded() {
+    await super.ensureLoaded();
+    this.roster ||= (await this.state.storage.get("bots_v1")) || ["Gojo", "Newton", "Admin"].map((n) => newBot(n));
+    this.warns ||= (await this.state.storage.get("credit_warn_v1")) || {};
+  }
+
+  // Kursi Bot Pro di Rank memakai nama dari daftar admin.
+  startRoomGame(room, opts) {
+    if (room.pro && this.roster?.length) {
+      let i = 0;
+      for (const p of room.players) {
+        const bot = p.bot && this.roster[i++];
+        if (bot) Object.assign(p, { name: bot.name, key: `bot:${room.code}:${bot.name}`, userId: `bot-${bot.name}` });
+      }
+    }
+    return super.startRoomGame(room, opts);
+  }
+
+  // Menang: bot pemenang bertambah. Pemain menang: beruntun semua bot di meja itu putus.
+  async finishMatch(room, winnerKey, ...rest) {
+    const pro = room.pro || room.gang === "berbakat";
+    const players = [...room.players];
+    const result = await super.finishMatch(room, winnerKey, ...rest);
+    const winner = players.find((p) => p.key === winnerKey);
+    if (!pro || !winner || !players.some((p) => !p.bot)) return result;
+    await this.ensureLoaded();
+    for (const bot of this.roster) {
+      if (!players.some((p) => p.bot && p.name === bot.name)) continue;
+      if (winner.name === bot.name && winner.bot) {
+        bot.wins++;
+        bot.best = Math.max(bot.best, ++bot.streak);
+      } else if (!winner.bot) bot.streak = 0;
+    }
+    await this.state.storage.put("bots_v1", this.roster);
+    return result;
+  }
+
+  // Kredit skor turun berarti ada pelanggaran: simpan pesannya sampai pemain tersambung lagi.
+  async fsPatchPlayer(docId, fields, mask) {
+    const before = this.playerCache?.list.find((p) => p.docId === docId);
+    const old = before?.creditScore, userId = before?.userId;
+    const ok = await super.fsPatchPlayer(docId, fields, mask);
+    const now = Number(fields.creditScore?.integerValue);
+    if (ok && userId && mask.includes("creditScore") && now < old) {
+      await this.ensureLoaded();
+      this.warns[userId] = `Kredit skor Anda turun dari ${old} ke ${now}. Menyerah, keluar, atau putus di tengah pertandingan melanggar aturan dan mengurangi kredit.`;
+      await this.state.storage.put("credit_warn_v1", this.warns);
+    }
+    return ok;
+  }
+
+  sendSocket(ws, message) {
+    const data = message?.data;
+    if (message?.event === "playerProfile" && data?.bot) {
+      const bot = this.roster?.find((b) => b.name === data.name);
+      if (bot) message = { ...message, data: { ...data, tier: getRankTierInfo(bot.points).name } };
+    }
+    return super.sendSocket(ws, message);
+  }
+
+  handleSocket(ws, ...rest) {
+    ws.addEventListener("message", async (ev) => {
+      try {
+        const { event } = JSON.parse(ev.data);
+        await this.ensureLoaded();
+        const meta = this.wsMeta.get(ws), s = meta?.key ? this.sessions.get(meta.key) : null;
+        if (!s) return;
+        if (this.warns[s.userId] && event !== "logoutSession") {
+          const text = this.warns[s.userId];
+          delete this.warns[s.userId];
+          this.sendSocket(ws, { event: "creditWarning", data: text });
+          await this.state.storage.put("credit_warn_v1", this.warns);
+        }
+        if (event === "getBotTop") this.sendSocket(ws, { event: "botTop", data: [...this.roster].sort((a, b) => b.points - a.points || b.wins - a.wins) });
+      } catch (e) { console.error("room-bots", e); }
+    });
+    return super.handleSocket(ws, ...rest);
+  }
+
+  async fetch(request) {
+    if (new URL(request.url).pathname !== "/api/yuki/bots") return super.fetch(request);
+    await this.ensureLoaded();
+    const headers = this.corsHeaders();
+    const reply = (body, status = 200) => Response.json(body, { status, headers });
+    if (!(await this.verifyAdminToken(request))) return reply({ ok: false, error: "Sesi admin habis." }, 401);
+    if (request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const old = this.roster.find((b) => b.id === body.id);
+      if (body.remove) this.roster = this.roster.filter((b) => b !== old);
+      else {
+        const name = String(body.name || "").trim(), points = Math.max(0, Math.min(1e6, Math.floor(Number(body.points) || 0)));
+        if (!/^[A-Za-z0-9_ ]{3,16}$/.test(name)) return reply({ ok: false, error: "Nama bot 3-16 huruf/angka." });
+        const taken = this.roster.some((b) => b !== old && this.norm(b.name) === this.norm(name));
+        const human = (await this.fsGetPlayers()).some((p) => String(p.userId).length >= 6 && this.norm(p.username) === this.norm(name));
+        if (taken || human) return reply({ ok: false, error: "Nama sudah dipakai." });
+        if (old) Object.assign(old, { name, points });
+        else this.roster.push({ ...newBot(name, points), id: `${Date.now().toString(36)}` });
+      }
+      await this.state.storage.put("bots_v1", this.roster);
+    }
+    return reply({ ok: true, bots: this.roster });
+  }
+}
