@@ -163,7 +163,9 @@
     const others = G.players.map((_, i) => i).filter((i) => i !== winner && i !== victim).sort((a, b) => G.players[a].hand.length - G.players[b].hand.length);
     const summary = [winner, ...others, victim].filter((i) => i !== null).map((i, n) => ({ name: G.players[i].name, remaining: G.players[i].hand.length, deltaText: `#${n + 1}` }));
     emit("gameEndedDelayed", { winnerName: G.players[winner].name, reason, summary });
-    const oldest = (name) => [...G.players.find((p) => p.name === name).hand].sort((a, b) => b.power - a.power)[0]?.id || "-";
+    // Kartu tertinggi adalah As; 2 dihitung paling rendah.
+    const value = (c) => (c.rank === "2" ? c.power - 100 : c.power);
+    const oldest = (name) => [...G.players.find((p) => p.name === name).hand].sort((a, b) => value(b) - value(a))[0]?.id || "-";
     const panel = document.createElement("div");
     panel.className = "pm";
     const line = (tag, text) => { const n = document.createElement(tag); n.textContent = text; panel.append(n); return n; };
