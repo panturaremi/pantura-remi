@@ -1,9 +1,29 @@
-// Ping antar pemain dan hitung mundur AFK 30 detik.
+// Ping antar pemain, hitung mundur AFK 30 detik, dan kartu 2 saat dominan.
 import { RemRoomDO as Base } from "./room-board.js";
 
 const AFK = 30000;
 
 export class RemRoomDO extends Base {
+  // Kartu 2 yang dibuang saat dominan hanyalah kartu terkecil: bukan REM dan tidak membuat dominan lagi.
+  async applyPlay(room, player, picked) {
+    const plain = picked?.length === 1 && picked[0].rank === "2" && room.freeDiscardForKey === player.key;
+    const suit = plain ? picked[0].suit : null, id = plain ? picked[0].id : null;
+    const result = await super.applyPlay(room, player, picked);
+    const hand = room.hands?.[player.key] || [];
+    // Ditolak (kartu masih di tangan) atau permainan sudah selesai: biarkan.
+    if (!plain || !room.started || !hand.length || hand.some((c) => c.id === id)) return result;
+    let next = room.players.findIndex((p) => p.key === player.key);
+    for (let i = 0; i < room.players.length; i++) {
+      next = (next + 1) % room.players.length;
+      if ((room.hands[room.players[next].key] || []).length) break;
+    }
+    Object.assign(room, { lastPlay: { type: "SINGLE", len: 1, top: -1, suit, rank: "3" }, lastLeaderKey: player.key, passCount: 0, remActive: false, remHolderKey: null, freeDiscardForKey: null, turnIdx: next, turnDeadline: Date.now() + 15000 });
+    this.markDirty();
+    await this.persist();
+    await this.broadcastRoomState(room);
+    return result;
+  }
+
   // Kirim sisa waktu tiap pemain yang AFK; batas putus koneksi dipotong jadi 30 detik.
   sendAfk(room) {
     const left = {}, now = Date.now();

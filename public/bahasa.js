@@ -1,5 +1,6 @@
 // Bahasa Indonesia/Inggris/Jepang (teks dan suara) serta tab Akun dan General di Pengaturan.
 // Teks asli tidak diubah (skrip lain mencarinya); terjemahan hanya ditampilkan lewat CSS.
+// Nama rank dan istilah kartu (Tris, Oss, Forth, Seri, REM, BOM) sengaja tidak diterjemahkan.
 (() => {
   let lang = "id";
   try { lang = localStorage.getItem("pantura_lang") || "id"; } catch {}
@@ -12,12 +13,21 @@
     "Leaderboard": ["Leaderboard", "ランキング"], "Store": ["Store", "ショップ"], "Backpack": ["Backpack", "バックパック"], "Teman": ["Friends", "フレンド"],
     "Keluar": ["Log out", "ログアウト"], "Tutup": ["Close", "閉じる"], "Batal": ["Cancel", "キャンセル"], "Kembali": ["Back", "戻る"],
     "Mode Rank (4P)": ["Ranked Mode (4P)", "ランク対戦 (4人)"], "Rank (4P)": ["Ranked (4P)", "ランク (4人)"], "Mode Arcade": ["Arcade Mode", "アーケード"],
+    "Mode Classic (2-4P)": ["Classic Mode (2-4P)", "クラシック (2-4人)"], "Mode Custom (2-4P)": ["Custom Mode (2-4P)", "カスタム (2-4人)"], "VS AI (2-4P)": ["VS AI (2-4P)", "AI対戦 (2-4人)"],
+    "Mode VS AI — 2–4 Bot": ["VS AI Mode — 2–4 Bots", "AI対戦 — ボット2〜4体"], "⚔️ Mode Challenge (vs 3 Pro Bot)": ["⚔️ Challenge Mode (vs 3 Pro Bots)", "⚔️ チャレンジ (プロボット3体)"],
+    "Lawan Geng Cupu": ["Fight Geng Cupu", "Geng Cupuに挑戦"], "Lawan Geng Berbakat": ["Fight Geng Berbakat", "Geng Berbakatに挑戦"], "Menang beruntun tertinggi": ["Best win streak", "最高連勝"], "🏅 Tamat!": ["🏅 Completed!", "🏅 クリア！"],
+    "Cari Match Classic": ["Find Classic Match", "クラシック対戦を探す"], "Buat Custom Room": ["Create Custom Room", "ルームを作成"], "Gabung": ["Join", "参加"], "KODE 6 DIGIT": ["6-DIGIT CODE", "6桁コード"], "Mulai Main": ["Start game", "ゲーム開始"], "Start": ["Start", "スタート"],
+    "Kuota harian (3x/hari, tidak termasuk rematch) dikurangi saat room mulai dimainkan.": ["Daily quota (3 per day, rematches excluded) is used when the room starts.", "1日3回（再戦を除く）。ゲーム開始時に消費されます。"],
+    "Aktifkan Forth REM": ["Activate Forth REM", "Forth REMを発動"], "🏆 Road to Ace": ["🏆 Road to Ace", "🏆 Road to Ace"],
+    "Barang dibeli": ["Items bought", "購入アイテム"], "Isi Backpack": ["In backpack", "バックパック"], "Efek Kartu": ["Card effects", "カード効果"], "Aksesoris": ["Accessories", "アクセサリー"], "Efek kartu terlihat oleh semua pemain.": ["Card effects are visible to all players.", "カード効果は全員に見えます。"],
+    "Sound efek petir saat REM": ["Thunder sound on REM", "REMの雷サウンド"], "Efek combo Oss Ace": ["Oss Ace combo effect", "Oss Aceコンボ効果"], "Efek combo Seri Flush 5+": ["Seri Flush 5+ combo effect", "Seri Flush 5+コンボ効果"],
     "Mulai VS AI": ["Start VS AI", "AI対戦を開始"], "Lempar": ["Play", "出す"], "Lewat": ["Pass", "パス"], "Edit Kartu": ["Arrange", "並べ替え"], "Selesai Edit": ["Done", "完了"],
     "Auto Skip: ON": ["Auto Pass: ON", "自動パス: ON"], "Auto Skip: OFF": ["Auto Pass: OFF", "自動パス: OFF"], "Menyerah": ["Surrender", "降参"], "Menu Game": ["Game Menu", "ゲームメニュー"],
-    "Lanjutkan": ["Resume", "続ける"], "Giliran": ["Turn:", "手番:"], "Main lagi": ["Play again", "もう一度"], "Lawan lagi": ["Rematch", "再戦"], "Ke menu": ["Main menu", "メニューへ"],
-    "Posisi": ["Place", "順位"], "Pemain": ["Player", "プレイヤー"], "Sisa kartu": ["Cards left", "残り枚数"], "Pertandingan": ["Matches", "対戦数"], "Menang": ["Wins", "勝ち"],
-    "Kalah": ["Losses", "負け"], "Kena BOM": ["Bombed", "爆弾被弾"], "Poin Rank": ["Rank points", "ランクポイント"], "Mencari lawan...": ["Finding players...", "対戦相手を検索中..."],
-    "Cari": ["Search", "検索"], "Undang": ["Invite", "招待"], "Tambah teman": ["Add friend", "フレンド追加"], "Hapus teman": ["Remove friend", "フレンド削除"],
+    "Lanjutkan": ["Resume", "続ける"], "Giliran": ["Turn:", "手番:"], "GO!": ["GO!", "GO!"], "Main lagi": ["Play again", "もう一度"], "Lawan lagi": ["Rematch", "再戦"], "Ke menu": ["Main menu", "メニューへ"], "Kartu terakhir": ["Last cards", "最後のカード"], "Kartu habis!": ["Out of cards!", "手札なし！"],
+    "Posisi": ["Place", "順位"], "Pemain": ["Player", "プレイヤー"], "Sisa kartu": ["Cards left", "残り枚数"], "Pertandingan": ["Matches", "対戦数"], "Menang": ["Wins", "勝ち"], "Nama": ["Name", "名前"], "Poin": ["Points", "ポイント"],
+    "Kalah": ["Losses", "負け"], "Kena BOM": ["Bombed", "BOM被弾"], "Persentase BOM": ["BOM rate", "BOM率"], "Poin Rank": ["Rank points", "ランクポイント"], "Kredit": ["Credit", "クレジット"], "Koin": ["Coins", "コイン"], "Winrate": ["Win rate", "勝率"], "Mencari lawan...": ["Finding players...", "対戦相手を検索中..."],
+    "Cari": ["Search", "検索"], "Undang": ["Invite", "招待"], "Tambah teman": ["Add friend", "フレンド追加"], "Hapus teman": ["Remove friend", "フレンド削除"], "Permintaan masuk": ["Requests", "フレンド申請"], "Terima": ["Accept", "承認"], "Tolak": ["Decline", "拒否"],
+    "Hukuman": ["Penalties", "ペナルティ"], "Tier tertinggi": ["Highest tier", "最高ランク"], "WR sekarang": ["Current WR", "現在の勝率"], "WR tertinggi vs Geng Cupu": ["Best WR vs Geng Cupu", "Geng Cupu戦の最高勝率"],
     "Pengaturan Akun": ["Settings", "設定"], "Pengaturan": ["Settings", "設定"], "Akun": ["Account", "アカウント"], "General": ["General", "一般"], "Bahasa": ["Language", "言語"],
     "Ganti password": ["Change password", "パスワード変更"], "Simpan password": ["Save password", "保存"], "Email pemulihan": ["Recovery email", "復旧用メール"],
     "Kirim OTP": ["Send code", "コード送信"], "Verifikasi email": ["Verify email", "メール認証"], "Pakai": ["Equip", "装備"], "Lepas": ["Unequip", "外す"],
@@ -27,6 +37,12 @@
     [/^(\d+) kartu$/, "$1 cards", "$1枚"], [/^(\d+) dtk$/, "$1 s", "$1秒"], [/^Susun kartu Anda! (\d+)$/, "Arrange your cards! $1", "カードを並べて！$1"],
     [/^Daftar teman \((\d+)\)$/, "Friends ($1)", "フレンド ($1)"], [/^Beli (\d+) koin$/, "Buy for $1 coins", "$1コインで購入"], [/^Koin: (\d+)$/, "Coins: $1", "コイン: $1"],
     [/^Kredit: (\d+)$/, "Credit: $1", "クレジット: $1"], [/^(\d+) poin$/, "$1 points", "$1ポイント"],
+    [/^(\d+) poin lagi ke (.+)$/, "$1 points to $2", "$2まであと$1ポイント"], [/^(\d+)\/(\d+) kalah beruntun$/, "$1/$2 losses in a row", "連敗 $1/$2"],
+    [/^(\d+) kemenangan beruntun lagi untuk tamat$/, "$1 more wins in a row to complete", "あと$1連勝でクリア"], [/^(\d+) Pemain$/, "$1 Players", "$1人"],
+    [/^(\d+) Pemain \((\d+)P \+ (\d+) Bot\)$/, "$1 Players ($2P + $3 Bots)", "$1人 ($2P + ボット$3)"], [/^Kuota Custom Hari Ini: (\d+) \/ (\d+)$/, "Custom quota today: $1 / $2", "本日のカスタム回数: $1 / $2"],
+    [/^Kuota Custom: (.+)$/, "Custom quota: $1", "カスタム回数: $1"], [/^Tier tertinggi: (.+) \((\d+) poin\)$/, "Highest tier: $1 ($2 points)", "最高ランク: $1 ($2ポイント)"],
+    [/^⚡ (.+) melakukan REM! .*$/, "⚡ $1 called REM! Others may BOM.", "⚡ $1がREM！他の人はBOMできます。"], [/^👑 Anda dominan, .*$/, "👑 You lead: play anything.", "👑 あなたのリード：自由に出せます。"],
+    [/^👑 (.+) dominan, .*$/, "👑 $1 leads.", "👑 $1のリード。"],
   ];
   function translate(text) {
     const t = text.trim();
@@ -105,11 +121,16 @@
     kuin: ["queen", "クイーン"], king: ["king", "キング"], jek: ["jack", "ジャック"], as: ["ace", "エース"], rem: ["brake", "レム"], lewat: ["pass", "パス"], skip: ["pass", "パス"], go: ["go", "ゴー"], victory: ["victory", "勝利"], defeat: ["defeat", "敗北"],
   };
   const words = new RegExp(`\\b(${Object.keys(WORDS).join("|")})\\b`, "gi");
-  if (lang !== "id" && window.speechSynthesis) {
+  if (window.speechSynthesis) {
     const speak = speechSynthesis.speak.bind(speechSynthesis);
     speechSynthesis.speak = (u) => {
-      u.text = u.text.replace(words, (w) => WORDS[w.toLowerCase()][col]);
-      u.lang = col ? "ja-JP" : "en-US";
+      if (lang === "id") {
+        // HP berbahasa Inggris mengirim "skip"; bahasa game yang menentukan.
+        if (u.text === "skip") { u.text = "lewat"; u.lang = "id-ID"; }
+      } else {
+        u.text = u.text.replace(words, (w) => WORDS[w.toLowerCase()][col]);
+        u.lang = col ? "ja-JP" : "en-US";
+      }
       speak(u);
     };
   }
