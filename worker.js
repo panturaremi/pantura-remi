@@ -4,7 +4,7 @@ import { withTools } from "./src/admin/panel-tools.js";
 import { handleAdminHttp } from "./src/admin/admin-routes.js";
 import { handleAuthHttp } from "./src/auth/auth-routes.js";
 import { RANK_TIERS } from "./src/game/rules.js";
-import { RemRoomDO } from "./src/game/room-bots.js";
+import { RemRoomDO } from "./src/game/room-match.js";
 
 export { RemRoomDO };
 

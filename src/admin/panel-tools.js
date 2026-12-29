@@ -1,5 +1,14 @@
 // Tambahan panel admin: tab Store dan catatan kuota di Ringkasan.
 const SCRIPT = `var storeBox = null;
+function posBox(p) {
+  var out = [];
+  [["rank", "Rank"], ["classic", "Classic"]].forEach(function (m) {
+    var list = (p && p[m[0]]) || [0, 0, 0, 0], total = list.reduce(function (a, b) { return a + b; }, 0);
+    out.push(el("b", { textContent: "Posisi akhir " + m[1] }));
+    out.push(el("div", { textContent: list.map(function (n, i) { return "#" + (i + 1) + ": " + n + "x (" + (total ? Math.round(n / total * 100) : 0) + "%)"; }).join(" · ") }));
+  });
+  return box(out);
+}
 function storeFrame() {
   if (storeBox) return storeBox;
   storeBox = el("iframe", { src: "/store/", title: "Store" });
@@ -36,6 +45,7 @@ function usageBox() {
 export function withTools(html) {
   return html
     .replace("function draw() {", () => SCRIPT + "function draw() {")
+    .replace('box([stat("Beruntun tertinggi Geng Cupu"', 'posBox(d.positions), box([stat("Beruntun tertinggi Geng Cupu"')
     .replace('["shop", "Katalog"]', '["shop", "Store"]')
     .replace('btn("Segarkan", load));', 'btn("Segarkan", load), usageBox());')
     .replace('if (tab === "shop") body.append.apply(body, data.items.map(item).concat([item({ id: "", name: "", price: "", type: "" })]));', 'if (tab === "shop") body.append(storeFrame());');
