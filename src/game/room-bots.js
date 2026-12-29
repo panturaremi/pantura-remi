@@ -1,11 +1,37 @@
-// Bot Pro yang dikelola admin, rekor bot melawan pemain, dan peringatan kredit skor.
+// Bot Pro yang dikelola admin, rekor bot melawan pemain, peringatan dan syarat kredit skor.
 import { RemRoomDO as Base } from "./room-usage.js";
 import { getRankTierInfo } from "./ranks.js";
 
 const START = 3000;
 const newBot = (name, points = START) => ({ id: name.toLowerCase(), name, points, wins: 0, streak: 0, best: 0 });
+// Kredit skor minimal untuk tiap mode.
+const MIN_CREDIT = { rank: 85, challenge: 80 };
 
 export class RemRoomDO extends Base {
+  // Rank butuh kredit 85, Challenge butuh 80 (termasuk lewat tombol main lagi).
+  async gate(ws, ev, ip) {
+    let event = "";
+    try { event = JSON.parse(ev.data).event; } catch {}
+    if (["joinRankQueue", "createChallenge", "votePlayAgain"].includes(event)) {
+      await this.ensureLoaded();
+      const meta = this.wsMeta.get(ws), s = meta?.key ? this.sessions.get(meta.key) : null;
+      let mode = event === "joinRankQueue" ? "rank" : event === "createChallenge" ? "challenge" : "";
+      if (event === "votePlayAgain" && s) {
+        const room = this.rooms.get(s.roomCode);
+        mode = room?.gang ? "challenge" : room?.mode === "rank" ? "rank" : "";
+      }
+      if (s && mode) {
+        const credit = (await this.fsGetPlayers()).find((p) => p.userId === s.userId)?.creditScore ?? 100;
+        if (credit < MIN_CREDIT[mode]) {
+          const label = mode === "rank" ? "Rank" : "Challenge";
+          this.sendSocket(ws, { event: "creditWarning", data: `Kredit skor Anda ${credit}. Mode ${label} butuh kredit skor minimal ${MIN_CREDIT[mode]}.` });
+          return false;
+        }
+      }
+    }
+    return super.gate(ws, ev, ip);
+  }
+
   async ensureLoaded() {
     await super.ensureLoaded();
     this.roster ||= (await this.state.storage.get("bots_v1")) || ["Gojo", "Newton", "Admin"].map((n) => newBot(n));
@@ -51,7 +77,7 @@ export class RemRoomDO extends Base {
     const now = Number(fields.creditScore?.integerValue);
     if (ok && userId && mask.includes("creditScore") && now < old) {
       await this.ensureLoaded();
-      this.warns[userId] = `Kredit skor Anda turun dari ${old} ke ${now}. Menyerah, keluar, atau putus di tengah pertandingan melanggar aturan dan mengurangi kredit.`;
+      this.warns[userId] = `Kredit skor Anda turun dari ${old} ke ${now}. Menyerah, keluar, atau putus di tengah pertandingan melanggar aturan dan mengurangi kredit. Di bawah ${MIN_CREDIT.rank} tidak bisa main Rank, di bawah ${MIN_CREDIT.challenge} tidak bisa main Challenge.`;
       await this.state.storage.put("credit_warn_v1", this.warns);
     }
     return ok;
