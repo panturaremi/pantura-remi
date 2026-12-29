@@ -1,4 +1,4 @@
-// Bot Pro yang dikelola admin, rekor bot melawan pemain, peringatan dan syarat kredit skor.
+// Bot Pro yang dikelola admin, rekor bot melawan pemain, peringatan, syarat, dan pemulihan kredit skor.
 import { RemRoomDO as Base } from "./room-usage.js";
 import { getRankTierInfo } from "./ranks.js";
 
@@ -24,7 +24,7 @@ export class RemRoomDO extends Base {
         const credit = (await this.fsGetPlayers()).find((p) => p.userId === s.userId)?.creditScore ?? 100;
         if (credit < MIN_CREDIT[mode]) {
           const label = mode === "rank" ? "Rank" : "Challenge";
-          this.sendSocket(ws, { event: "creditWarning", data: `Kredit skor Anda ${credit}. Mode ${label} butuh kredit skor minimal ${MIN_CREDIT[mode]}.` });
+          this.sendSocket(ws, { event: "creditWarning", data: `Kredit skor Anda ${credit}. Mode ${label} butuh kredit skor minimal ${MIN_CREDIT[mode]}. Selesaikan game Classic untuk menambah +1.` });
           return false;
         }
       }
@@ -40,6 +40,7 @@ export class RemRoomDO extends Base {
 
   // Kursi Bot Pro di Rank memakai nama dari daftar admin.
   startRoomGame(room, opts) {
+    room.quit = [];
     if (room.pro && this.roster?.length) {
       let i = 0;
       for (const p of room.players) {
@@ -50,11 +51,32 @@ export class RemRoomDO extends Base {
     return super.startRoomGame(room, opts);
   }
 
+  // Yang menyerah atau keluar tidak mendapat pemulihan kredit.
+  async handleSurrender(room, playerKey, ...rest) {
+    (room.quit ||= []).push(playerKey);
+    return super.handleSurrender(room, playerKey, ...rest);
+  }
+
+  // Game Classic yang diselesaikan: kredit +1, maksimal 100.
+  async restoreCredit(players) {
+    const all = await this.fsGetPlayers();
+    for (const p of players) {
+      const doc = all.find((d) => d.userId === p.userId);
+      if (!doc || doc.creditScore >= 100) continue;
+      const creditScore = doc.creditScore + 1;
+      if (!(await this.fsPatchPlayer(doc.docId, { creditScore: { integerValue: String(creditScore) } }, ["creditScore"]))) continue;
+      this.emitToUser(p.key, "profileStatsSync", { creditScore, rankPoints: doc.rankPoints });
+    }
+  }
+
   // Menang: bot pemenang bertambah. Pemain menang: beruntun semua bot di meja itu putus.
   async finishMatch(room, winnerKey, ...rest) {
     const pro = room.pro || room.gang === "berbakat";
+    const classic = room.mode === "classic" && room.started;
     const players = [...room.players];
     const result = await super.finishMatch(room, winnerKey, ...rest);
+    // BOM di 2-3 pemain tidak mengakhiri game, jadi belum dihitung selesai.
+    if (classic && !room.started) await this.restoreCredit(players.filter((p) => !p.bot && !room.quit?.includes(p.key)));
     const winner = players.find((p) => p.key === winnerKey);
     if (!pro || !winner || !players.some((p) => !p.bot)) return result;
     await this.ensureLoaded();
@@ -77,7 +99,7 @@ export class RemRoomDO extends Base {
     const now = Number(fields.creditScore?.integerValue);
     if (ok && userId && mask.includes("creditScore") && now < old) {
       await this.ensureLoaded();
-      this.warns[userId] = `Kredit skor Anda turun dari ${old} ke ${now}. Menyerah, keluar, atau putus di tengah pertandingan melanggar aturan dan mengurangi kredit. Di bawah ${MIN_CREDIT.rank} tidak bisa main Rank, di bawah ${MIN_CREDIT.challenge} tidak bisa main Challenge.`;
+      this.warns[userId] = `Kredit skor Anda turun dari ${old} ke ${now}. Menyerah, keluar, atau putus di tengah pertandingan melanggar aturan dan mengurangi kredit. Di bawah ${MIN_CREDIT.rank} tidak bisa main Rank, di bawah ${MIN_CREDIT.challenge} tidak bisa main Challenge. Selesaikan game Classic untuk menambah +1.`;
       await this.state.storage.put("credit_warn_v1", this.warns);
     }
     return ok;
