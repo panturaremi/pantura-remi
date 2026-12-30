@@ -1,5 +1,5 @@
 // Tutup celah pesan room saat bermain, kode game, dan statistik posisi #1-#4.
-import { RemRoomDO as Base } from "./room-bots.js";
+import { RemRoomDO as Base } from "./room-score.js";
 
 // Pesan yang tidak boleh dikirim pemain selama permainannya masih berjalan.
 const LOCKED = ["requestStartRoom", "votePlayAgain", "leaveRoomNow", "createCustomRoom", "joinCustomRoom", "joinRankQueue", "joinClassicQueue", "deleteCustomRoom", "leaveCustomRoom"];
@@ -79,9 +79,9 @@ export class RemRoomDO extends Base {
     return out;
   }
 
-  // Menyerah dihitung sebagai posisi terakhir.
+  // Menyerah dihitung sebagai posisi terakhir. Di Rank sudah dicatat saat pertandingan dinilai.
   async handleSurrender(room, key, ...rest) {
-    const player = room.started && room.players.find((p) => p.key === key && !p.bot);
+    const player = room.mode !== "rank" && room.started && room.players.find((p) => p.key === key && !p.bot);
     const last = room.players.length - 1;
     const out = await super.handleSurrender(room, key, ...rest);
     if (player) await this.addPosition(player.userId, room.mode, last);
