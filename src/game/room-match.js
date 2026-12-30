@@ -20,6 +20,14 @@ export class RemRoomDO extends Base {
       }
       return false;
     }
+    // Kode room hanya untuk masuk sebelum permainan dimulai.
+    if (key && event === "joinCustomRoom") {
+      const target = this.rooms.get(String(JSON.parse(ev.data).data || "").trim().toUpperCase());
+      if (target?.started && !target.players.some((p) => p.key === key)) {
+        this.sendSocket(ws, { event: "roomError", data: "Permainan di room ini sudah dimulai." });
+        return false;
+      }
+    }
     if (key && LOCKED.includes(event)) {
       const playing = [...this.rooms.values()].some((r) => r.started && r.hands?.[key] && r.players.some((p) => p.key === key));
       const room = this.rooms.get(this.sessions.get(key)?.roomCode);

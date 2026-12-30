@@ -1,1 +1,1 @@
-r26 jeda login pemain 1 menit
+r27 tutup celah room, kode game, posisi 1-4
