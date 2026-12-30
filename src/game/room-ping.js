@@ -48,6 +48,8 @@ export class RemRoomDO extends Base {
   async setAway(key, away) {
     const room = this.findRoomByPlayerKey(key), s = this.sessions.get(key);
     if (!s) return;
+    // "Masih di sini" dikirim berkala; tidak perlu apa-apa kalau memang tidak sedang AFK.
+    if (!away && !s.isOffline && !room?.disconnectDeadlines?.[key]) return;
     s.isOffline = away;
     if (!room?.started) return;
     room.disconnectDeadlines ||= {};
@@ -66,10 +68,11 @@ export class RemRoomDO extends Base {
     ws.addEventListener("message", (ev) => {
       try {
         const { event, data } = JSON.parse(ev.data);
-        if (!["myPing", "away", "back"].includes(event)) return;
+        if (!["myPing", "away", "back", "playCards", "passTurn"].includes(event)) return;
         const meta = this.wsMeta.get(ws);
         const s = meta?.key ? this.sessions.get(meta.key) : null;
         if (event !== "myPing") {
+          // Melempar atau lewat juga bukti pemain masih ada.
           if (s?.sessionId === sid) this.setAway(meta.key, event === "away").catch((e) => console.error("afk", e));
           return;
         }

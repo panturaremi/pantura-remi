@@ -30,6 +30,8 @@
     if (playing && ws instanceof WebSocket && ws.readyState === 1) ws.send(JSON.stringify({ event }));
   };
   document.addEventListener("visibilitychange", () => send(document.hidden ? "away" : "back"));
+  // Selama layar game terlihat, beri tahu server bahwa pemain masih ada (juga setelah tersambung ulang).
+  setInterval(() => { if (!document.hidden) send("back"); }, 5000);
 
   function paint() {
     document.querySelectorAll("#tb .seat").forEach((seat, i) => {
