@@ -74,9 +74,9 @@
   };
   const bestCupu = record3(cupu), bestBerbakat = record3(berbakat);
   const streaks = (d) => {
-    const g = d.gangs || {}, c = d.challenge.cupu, now = g.berbakatStreak || 0;
+    const g = d?.gangs || {}, c = d?.challenge?.cupu || { streak: 0, done: false }, now = g.berbakatStreak || 0;
     return {
-      cupu: Math.max(g.cupuBest || 0, c.streak, c.done ? 10 : 0),
+      cupu: Math.max(g.cupuBest || 0, c.streak || 0, c.done ? 10 : 0),
       berbakat: Math.max(g.berbakatBest || 0, now, g.berbakatDone ? 3 : 0),
       now, done: !!g.berbakatDone,
     };
@@ -89,15 +89,23 @@
   // Tab Challenge di profil sendiri, di samping Rank dan Classic.
   let record = null;
   function fill(pane) {
-    if (!record) return pane.replaceChildren(el("div", "ch-note", "Memuat..."));
-    const s = streaks(record), c = record.challenge.cupu;
+    if (!record) {
+      const note = el("div", "ch-note", "Memuat data challenge...");
+      const retry = el("button", "btn-gold", "Coba Lagi");
+      retry.type = "button";
+      retry.onclick = () => ask(0);
+      pane.replaceChildren(note, retry);
+      ask(0);
+      return;
+    }
+    const s = streaks(record), c = record?.challenge?.cupu || { streak: 0, done: false };
     const box = (red, title, ...lines) => {
       const node = el("div", red ? "ch red" : "ch");
       node.append(el("b", "", title), ...lines.map((t) => el("div", "", t)));
       return node;
     };
     pane.replaceChildren(
-      box(false, "Geng Cupu", `Menang beruntun tertinggi: ${s.cupu}`, c.done ? "🏅 Tamat 10 menang beruntun" : `Saat ini: ${c.streak}/10`),
+      box(false, "Geng Cupu", `Menang beruntun tertinggi: ${s.cupu}`, c.done ? "🏅 Tamat 10 menang beruntun" : `Saat ini: ${c.streak || 0}/10`),
       box(true, "Geng Berbakat", `Menang beruntun tertinggi: ${s.berbakat}`, s.done ? "🏅 Tamat 3 menang beruntun" : `Saat ini: ${s.now}/3`));
   }
   function profileTab() {
