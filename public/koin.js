@@ -45,12 +45,12 @@
   });
 })();
 
-// Kode game, dan statistik posisi #1-#4 di profil dan leaderboard.
+// Kode game, statistik posisi #1-#4 di profil dan leaderboard, dan isi tab Bot Pro.
 (() => {
   const el = (tag, className = "", text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
   const send = (data) => { const ws = window.panturaWs; if (ws?.readyState === 1) ws.send(JSON.stringify({ event: "getPositions", data })); };
   const cache = {};
-  let own = null, other = "", gameCode = "";
+  let own = null, other = "", gameCode = "", bots = null;
   const percent = (list, i) => { const total = list.reduce((a, b) => a + b, 0); return total ? Math.round((list[i] / total) * 100) : 0; };
 
   function block(title, list) {
@@ -66,7 +66,19 @@
     return node;
   }
 
+  // Data bot ikut dikirim bersama leaderboard pemain, jadi tab Bot Pro tidak perlu menunggu.
+  function paintBots() {
+    const title = [...document.querySelectorAll(".pm h2")].find((h) => h.textContent === "🏆 Leaderboard Rank");
+    const wrap = title?.parentElement.querySelector(".pm-wrap");
+    if (!bots || wrap?.textContent !== "Memuat...") return;
+    const row = (values, tag) => { const tr = el("tr"); tr.append(...values.map((v) => el(tag, "", String(v)))); return tr; };
+    const table = el("table");
+    table.append(row(["Bot", "Poin", "Kalahkan pemain", "Beruntun"], "th"), ...bots.map((b) => row([b.name, b.points, `${b.wins}×`, `${b.streak} (terbaik ${b.best})`], "td")));
+    wrap.replaceChildren(bots.length ? table : el("div", "", "Belum ada Bot Pro."));
+  }
+
   function paint() {
+    paintBots();
     // Profil sendiri: ikut tab Rank atau Classic.
     const seg = document.querySelector(".pm .seg");
     const mode = seg?.querySelector("button.btn-gold")?.dataset.mode;
@@ -80,10 +92,11 @@
         seg.parentElement.lastElementChild.before(node);
       }
     } else if (old) old.remove();
-    // Profil pemain lain.
+    // Profil pemain lain. Panel profil sendiri (ada .seg) dilewati: kalau tidak, di tab Challenge
+    // blok ini ditambah dan dihapus terus-menerus sampai halaman membeku.
     const p = cache[other];
     if (p) {
-      const title = [...document.querySelectorAll(".pm h3")].find((h) => h.textContent === p.name);
+      const title = [...document.querySelectorAll(".pm h3")].find((h) => h.textContent === p.name && !h.parentElement.querySelector(".seg"));
       const box = title?.parentElement;
       if (box && p.pos && !box.querySelector(".posisi")) box.querySelector("button")?.before(block("Posisi akhir Rank", p.pos));
     }
@@ -113,6 +126,7 @@
     }
     // Leaderboard digambar modul lain dulu, baru ditambah persentasenya.
     if (event === "topData") setTimeout(() => {
+      bots = data.bots || bots;
       const title = [...document.querySelectorAll(".pm h2")].find((h) => h.textContent === "🏆 Leaderboard Rank");
       const rows = title?.parentElement.querySelectorAll("tr");
       data.top.forEach((row, i) => {
@@ -122,6 +136,7 @@
         line.style.cssText = "display:block;white-space:pre-line;font-size:10px;opacity:.7";
         cell.append(line);
       });
+      paintBots();
     }, 0);
   });
 })();
