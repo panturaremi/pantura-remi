@@ -1,5 +1,5 @@
 // Tutup celah pesan room saat bermain, kode game, dan statistik posisi #1-#4.
-import { RemRoomDO as Base } from "./room-bots.js";
+import { RemRoomDO as Base } from "./room-score.js";
 
 // Pesan yang tidak boleh dikirim pemain selama permainannya masih berjalan.
 const LOCKED = ["requestStartRoom", "votePlayAgain", "leaveRoomNow", "createCustomRoom", "joinCustomRoom", "joinRankQueue", "joinClassicQueue", "deleteCustomRoom", "leaveCustomRoom"];
@@ -111,19 +111,30 @@ export class RemRoomDO extends Base {
     return out;
   }
 
-  // Menyerah dihitung sebagai posisi terakhir.
+  // Menyerah dihitung sebagai posisi terakhir. Di Rank sudah dicatat saat pertandingan dinilai.
   async handleSurrender(room, key, ...rest) {
-    const player = room.started && room.players.find((p) => p.key === key && !p.bot);
+    const player = room.mode !== "rank" && room.started && room.players.find((p) => p.key === key && !p.bot);
     const last = room.players.length - 1;
     const out = await super.handleSurrender(room, key, ...rest);
     if (player) await this.addPosition(player.userId, room.mode, last);
     return out;
   }
 
+  // Akun bot (ID di bawah 6 digit) ditambah bot buatan admin, untuk tab Bot Pro.
+  botRows() {
+    const roster = new Map((Array.isArray(this.roster) ? this.roster : []).map((b) => [this.norm(b.name), b]));
+    const rows = (this.playerCache?.list || []).filter((p) => String(p.userId).length < 6).map((p) => {
+      const name = this.norm(p.username), bot = roster.get(name);
+      roster.delete(name);
+      return bot || { name: p.username, points: p.rankPoints, wins: 0, streak: 0, best: 0 };
+    });
+    return [...rows, ...roster.values()].sort((a, b) => b.points - a.points || b.wins - a.wins);
+  }
+
   sendSocket(ws, message) {
     if (message?.event !== "topData") return super.sendSocket(ws, message);
     Promise.all(message.data.top.map(async (row) => ({ ...row, pos: (await this.positions(row.userId)).rank })))
-      .then((top) => super.sendSocket(ws, { ...message, data: { ...message.data, top } }))
+      .then((top) => super.sendSocket(ws, { ...message, data: { ...message.data, top, bots: this.botRows() } }))
       .catch((e) => console.error("posisi", e));
   }
 

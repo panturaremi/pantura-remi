@@ -1,1 +1,1 @@
-r27 tutup celah room, kode game, posisi 1-4
+r28 captcha; poin Bot Pro dipulihkan
