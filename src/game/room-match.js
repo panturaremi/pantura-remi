@@ -88,10 +88,21 @@ export class RemRoomDO extends Base {
     return out;
   }
 
+  // Akun bot (ID di bawah 6 digit) ditambah bot buatan admin, untuk tab Bot Pro.
+  botRows() {
+    const roster = new Map((Array.isArray(this.roster) ? this.roster : []).map((b) => [this.norm(b.name), b]));
+    const rows = (this.playerCache?.list || []).filter((p) => String(p.userId).length < 6).map((p) => {
+      const name = this.norm(p.username), bot = roster.get(name);
+      roster.delete(name);
+      return bot || { name: p.username, points: p.rankPoints, wins: 0, streak: 0, best: 0 };
+    });
+    return [...rows, ...roster.values()].sort((a, b) => b.points - a.points || b.wins - a.wins);
+  }
+
   sendSocket(ws, message) {
     if (message?.event !== "topData") return super.sendSocket(ws, message);
     Promise.all(message.data.top.map(async (row) => ({ ...row, pos: (await this.positions(row.userId)).rank })))
-      .then((top) => super.sendSocket(ws, { ...message, data: { ...message.data, top } }))
+      .then((top) => super.sendSocket(ws, { ...message, data: { ...message.data, top, bots: this.botRows() } }))
       .catch((e) => console.error("posisi", e));
   }
 
