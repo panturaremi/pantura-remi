@@ -30,16 +30,20 @@ export class RemRoomDO extends Base {
     if (room.mode !== "rank" || !room.started) return super.finishMatch(room, winnerKey, reason, bombedKey);
     const forfeit = room.forfeit || null;
     const order = this.standing(room, winnerKey, forfeit || bombedKey);
+    await this.seedBots();
     const all = await this.fsGetPlayers();
     this.shields ||= (await this.state.storage.get("shield_v1")) || {};
     const result = new Map();
     order.forEach((p, i) => {
       let delta = DELTAS[i] ?? DELTAS[3];
       if (bombedKey && !forfeit) delta += p.key === winnerKey ? BOM : p.key === bombedKey ? -BOM : 0;
-      const doc = !p.bot && all.find((d) => d.userId === p.userId);
+      // Bot Pro memakai akun Firebase-nya (ID di bawah 6 digit) sehingga poinnya ikut naik turun.
+      const doc = p.bot ? this.botAccount(all, p.name) : all.find((d) => d.userId === p.userId);
+      const bot = p.bot ? this.roster?.find((b) => this.norm(b.name) === this.norm(p.name)) : null;
+      const old = doc?.rankPoints ?? bot?.points;
       let points = null;
-      if (doc) {
-        const old = doc.rankPoints, floor = getRankTierInfo(old).min;
+      if (old !== undefined) {
+        const floor = getRankTierInfo(old).min;
         points = Math.max(0, old + delta);
         // Perisai tidak berlaku untuk yang menyerah.
         if (this.shields[p.userId] && p.key !== forfeit) {
@@ -49,22 +53,53 @@ export class RemRoomDO extends Base {
         if (getRankTierInfo(points).min > floor) this.shields[p.userId] = SHIELD;
         delta = points - old;
       }
-      result.set(p.userId, { place: i + 1, delta, points, key: p.key });
+      result.set(p.userId, { place: i + 1, delta, points, key: p.key, docId: doc?.docId, bot, isBot: !!p.bot });
     });
     (this.results4 ||= new Set()).add(result);
     try {
       await super.finishMatch(room, winnerKey, reason, bombedKey);
       // Poin bawaan diganti dengan hasil hitungan di atas.
-      for (const [userId, r] of result) {
+      for (const r of result.values()) {
         if (r.points === null) continue;
-        const doc = (await this.fsGetPlayers()).find((d) => d.userId === userId);
+        if (r.bot) r.bot.points = r.points;
+        const doc = r.docId && (await this.fsGetPlayers()).find((d) => d.docId === r.docId);
         if (!doc) continue;
         const creditScore = doc.creditScore;
         await this.fsPatchPlayer(doc.docId, { rankPoints: { integerValue: String(r.points) } }, ["rankPoints"]);
-        this.emitToUser(r.key, "profileStatsSync", { rankPoints: r.points, tierInfo: getRankTierInfo(r.points), creditScore });
+        if (!r.isBot) this.emitToUser(r.key, "profileStatsSync", { rankPoints: r.points, tierInfo: getRankTierInfo(r.points), creditScore });
       }
+      if (this.roster) await this.state.storage.put("bots_v1", this.roster);
       await this.state.storage.put("shield_v1", this.shields);
     } finally { this.results4.delete(result); }
+  }
+
+  botAccount(all, name) {
+    return all.find((d) => isBotId(d.userId) && this.norm(d.username) === this.norm(name));
+  }
+
+  async saveBotPoints(bot) {
+    const doc = this.botAccount(await this.fsGetPlayers(), bot.name);
+    if (doc) await this.fsPatchPlayer(doc.docId, { rankPoints: { integerValue: String(bot.points) } }, ["rankPoints"]);
+  }
+
+  // Sekali saja: akun bot di Firebase disamakan dengan poin awal Bot Pro (3000).
+  async seedBots() {
+    if (await this.state.storage.get("bot_seed_v1")) return;
+    await this.ensureLoaded?.();
+    for (const bot of this.roster || []) await this.saveBotPoints(bot);
+    await this.state.storage.put("bot_seed_v1", true);
+  }
+
+  // Poin bot yang diubah admin ikut disimpan ke akun Firebase-nya.
+  async fetch(request) {
+    const edit = request.method === "POST" && new URL(request.url).pathname === "/api/yuki/bots" ? await request.clone().json().catch(() => null) : null;
+    if (edit) await this.seedBots();
+    const response = await super.fetch(request);
+    if (edit && !edit.remove && response.ok && (await response.clone().json()).ok) {
+      const bot = this.roster.find((b) => this.norm(b.name) === this.norm(String(edit.name || "").trim()));
+      if (bot) await this.saveBotPoints(bot);
+    }
+    return response;
   }
 
   emitToUser(key, event, data) {
