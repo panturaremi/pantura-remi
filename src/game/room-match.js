@@ -1,14 +1,17 @@
 // Tutup celah pesan room saat bermain, kode game, dan statistik posisi #1-#4.
-import { RemRoomDO as Base } from "./room-score.js";
+import { RemRoomDO as Base } from "./room-bots.js";
 
 // Pesan yang tidak boleh dikirim pemain selama permainannya masih berjalan.
 const LOCKED = ["requestStartRoom", "votePlayAgain", "leaveRoomNow", "createCustomRoom", "joinCustomRoom", "joinRankQueue", "joinClassicQueue", "deleteCustomRoom", "leaveCustomRoom"];
+// Login dan daftar wajib lolos Cloudflare Turnstile.
+const AUTH = ["loginAccount", "loginByName", "registerAccount", "registerSimple"];
 const empty = () => ({ rank: [0, 0, 0, 0], classic: [0, 0, 0, 0] });
 
 export class RemRoomDO extends Base {
   async gate(ws, ev, ip) {
     let event = "";
     try { event = JSON.parse(ev.data).event; } catch {}
+    if (AUTH.includes(event) && this.captchaOn()) return (await this.captcha(ws, ev, ip)) && super.gate(ws, ev, ip);
     const meta = this.wsMeta.get(ws), key = meta?.key;
     if (event === "getPositions") {
       // Pemeriksaan jalan sekali per lapisan, jawabannya cukup sekali.
@@ -39,6 +42,35 @@ export class RemRoomDO extends Base {
       }
     }
     return super.gate(ws, ev, ip);
+  }
+
+  // Captcha baru aktif kalau kedua kuncinya sudah dipasang di Cloudflare.
+  captchaOn() { return !!(this.env?.TURNSTILE_SECRET && this.env?.TURNSTILE_SITE_KEY); }
+
+  captcha(ws, ev, ip) {
+    // Token hanya sekali pakai, jadi semua lapisan memakai satu hasil yang sama.
+    this.checked ||= new WeakMap();
+    const last = this.checked.get(ws);
+    if (last?.data === ev.data) return last.result;
+    const result = this.verifyCaptcha(ev.data, ip).then((ok) => {
+      if (!ok) this.sendSocket(ws, { event: "authError", data: "Selesaikan captcha, lalu coba lagi." });
+      return ok;
+    });
+    this.checked.set(ws, { data: ev.data, result });
+    setTimeout(() => this.checked.delete(ws), 0);
+    return result;
+  }
+
+  async verifyCaptcha(raw, ip) {
+    try {
+      const token = String(JSON.parse(raw).data?.captcha || "");
+      if (!token || token.length > 2048) return false;
+      const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret: this.env.TURNSTILE_SECRET, response: token, remoteip: ip }),
+      });
+      return (await res.json()).success === true;
+    } catch (e) { console.error("captcha", e); return false; }
   }
 
   // Kode room untuk masuk; kode game baru dibuat tiap permainan dimulai.
@@ -79,35 +111,25 @@ export class RemRoomDO extends Base {
     return out;
   }
 
-  // Menyerah dihitung sebagai posisi terakhir. Di Rank sudah dicatat saat pertandingan dinilai.
+  // Menyerah dihitung sebagai posisi terakhir.
   async handleSurrender(room, key, ...rest) {
-    const player = room.mode !== "rank" && room.started && room.players.find((p) => p.key === key && !p.bot);
+    const player = room.started && room.players.find((p) => p.key === key && !p.bot);
     const last = room.players.length - 1;
     const out = await super.handleSurrender(room, key, ...rest);
     if (player) await this.addPosition(player.userId, room.mode, last);
     return out;
   }
 
-  // Akun bot (ID di bawah 6 digit) ditambah bot buatan admin, untuk tab Bot Pro.
-  botRows() {
-    const roster = new Map((Array.isArray(this.roster) ? this.roster : []).map((b) => [this.norm(b.name), b]));
-    const rows = (this.playerCache?.list || []).filter((p) => String(p.userId).length < 6).map((p) => {
-      const name = this.norm(p.username), bot = roster.get(name);
-      roster.delete(name);
-      return bot || { name: p.username, points: p.rankPoints, wins: 0, streak: 0, best: 0 };
-    });
-    return [...rows, ...roster.values()].sort((a, b) => b.points - a.points || b.wins - a.wins);
-  }
-
   sendSocket(ws, message) {
     if (message?.event !== "topData") return super.sendSocket(ws, message);
     Promise.all(message.data.top.map(async (row) => ({ ...row, pos: (await this.positions(row.userId)).rank })))
-      .then((top) => super.sendSocket(ws, { ...message, data: { ...message.data, top, bots: this.botRows() } }))
+      .then((top) => super.sendSocket(ws, { ...message, data: { ...message.data, top } }))
       .catch((e) => console.error("posisi", e));
   }
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/captcha") return Response.json({ siteKey: this.captchaOn() ? this.env.TURNSTILE_SITE_KEY : "" }, { headers: this.corsHeaders() });
     const response = await super.fetch(request);
     if (url.pathname !== "/api/yuki/achievements" || !response.ok) return response;
     const body = await response.json();

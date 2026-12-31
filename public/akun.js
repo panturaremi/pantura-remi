@@ -57,3 +57,47 @@
     if (!NAME.test(data.profile.name)) rename();
   });
 })();
+
+// Captcha Cloudflare Turnstile di halaman Masuk dan Daftar.
+(() => {
+  let siteKey = "", token = "", widget = null, box = null;
+  const nativeSend = WebSocket.prototype?.send;
+  if (nativeSend) WebSocket.prototype.send = function (text) {
+    if (siteKey && /"(loginAccount|loginByName|registerAccount|registerSimple)"/.test(String(text))) {
+      const message = JSON.parse(text);
+      message.data = { ...message.data, captcha: token };
+      text = JSON.stringify(message);
+      // Token hanya sekali pakai, jadi minta yang baru.
+      token = "";
+      setTimeout(() => window.turnstile?.reset(widget), 500);
+    }
+    return nativeSend.call(this, text);
+  };
+
+  function paint() {
+    const button = document.querySelector(".ov .box .btn-gold");
+    if (!button || !window.turnstile || box?.isConnected) return;
+    if (widget !== null) window.turnstile.remove(widget);
+    box = document.createElement("div");
+    box.style.cssText = "display:flex;justify-content:center;min-height:65px";
+    button.before(box);
+    token = "";
+    widget = window.turnstile.render(box, {
+      sitekey: siteKey, theme: "dark",
+      callback: (value) => { token = value; },
+      "expired-callback": () => { token = ""; },
+    });
+  }
+
+  fetch("/api/captcha", { cache: "no-store" }).then((r) => r.json()).then((data) => {
+    if (!data.siteKey) return;
+    siteKey = data.siteKey;
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.onload = () => {
+      new MutationObserver(paint).observe(document.body, { childList: true, subtree: true });
+      paint();
+    };
+    document.head.append(script);
+  }).catch(() => {});
+})();
