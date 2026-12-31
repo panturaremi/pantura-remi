@@ -15,6 +15,12 @@ export class RemRoomDO extends Base {
     this.alias = {};
     this.real = {};
     this.logins = new Map();
+    // Dipasang di objek, sehingga berjalan sebelum lapisan mana pun, termasuk yang ditambahkan di atas file ini.
+    const top = this.handleSocket.bind(this);
+    this.handleSocket = (ws, ...rest) => {
+      this.guardSocket(ws);
+      return top(ws, ...rest);
+    };
     state.blockConcurrencyWhile(async () => {
       this.alias = (await state.storage.get("alias_v1")) || {};
       for (const [id, code] of Object.entries(this.alias)) this.real[code] = id;
@@ -61,51 +67,45 @@ export class RemRoomDO extends Base {
   }
 
   // Semua pesan keluar disamarkan, semua pesan masuk dikembalikan ke ID asli.
-  handleSocket(ws, ...rest) {
-    const self = this;
+  // Objek sambungannya tetap yang sama, supaya data login (wsMeta) terbaca oleh semua lapisan.
+  guardSocket(ws) {
+    const send = ws.send.bind(ws), listen = ws.addEventListener.bind(ws);
     let own = "", trying = "";
-    const wrapped = {
-      send(data) {
-        let out = data;
-        try {
-          const message = JSON.parse(data);
-          if (message.event === "authSuccess") {
-            own = message.data?.profile?.userId || own;
-            self.logins.delete(trying);
-            trying = "";
-          }
-          if (message.event === "authError" && trying && /salah|tidak ditemukan|belum terdaftar/i.test(String(message.data))) {
-            const record = self.logins.get(trying) || { fails: 0, until: 0 };
-            record.fails++;
-            if (record.fails >= MAX_FAIL) Object.assign(record, { fails: 0, until: Date.now() + LOCK_MS });
-            self.logins.set(trying, record);
-            trying = "";
-          }
-          out = self.maskOut(data, self.wsMeta.get(wrapped)?.userId || own);
-        } catch (e) { console.error("samaran", e); }
-        ws.send(out);
-      },
-      close: (...args) => ws.close(...args),
-      accept: () => ws.accept?.(),
-      addEventListener: (type, fn, options) => {
-        if (type !== "message") return ws.addEventListener(type, fn, options);
-        ws.addEventListener(type, (ev) => {
-          const data = self.unmask(ev.data), name = self.loginName(data);
-          const left = name ? Math.ceil(((self.logins.get(name)?.until || 0) - Date.now()) / 1000) : 0;
-          if (left > 0) {
-            // Listener tiap lapisan menerima pesan yang sama, cukup satu balasan.
-            if (!ev.lockedSent) ws.send(JSON.stringify({ event: "authError", data: `Terlalu banyak percobaan. Coba lagi dalam ${left} detik.` }));
-            ev.lockedSent = true;
-            return;
-          }
-          if (name) trying = name;
-          fn({ type, data, target: wrapped });
-        }, options);
-      },
-      removeEventListener: () => {},
-      get readyState() { return ws.readyState; },
+    ws.send = (data) => {
+      let out = data;
+      try {
+        const message = JSON.parse(data);
+        if (message.event === "authSuccess") {
+          own = message.data?.profile?.userId || own;
+          this.logins.delete(trying);
+          trying = "";
+        }
+        if (message.event === "authError" && trying && /salah|tidak ditemukan|belum terdaftar/i.test(String(message.data))) {
+          const record = this.logins.get(trying) || { fails: 0, until: 0 };
+          record.fails++;
+          if (record.fails >= MAX_FAIL) Object.assign(record, { fails: 0, until: Date.now() + LOCK_MS });
+          this.logins.set(trying, record);
+          trying = "";
+        }
+        out = this.maskOut(data, this.wsMeta.get(ws)?.userId || own);
+      } catch (e) { console.error("samaran", e); }
+      send(out);
     };
-    return super.handleSocket(wrapped, ...rest);
+    ws.addEventListener = (type, fn, options) => {
+      if (type !== "message") return listen(type, fn, options);
+      listen(type, (ev) => {
+        const data = this.unmask(ev.data), name = this.loginName(data);
+        const left = name ? Math.ceil(((this.logins.get(name)?.until || 0) - Date.now()) / 1000) : 0;
+        if (left > 0) {
+          // Listener tiap lapisan menerima pesan yang sama, cukup satu balasan.
+          if (!ev.lockedSent) send(JSON.stringify({ event: "authError", data: `Terlalu banyak percobaan. Coba lagi dalam ${left} detik.` }));
+          ev.lockedSent = true;
+          return;
+        }
+        if (name) trying = name;
+        fn({ type, data, target: ws });
+      }, options);
+    };
   }
 
   // Id trisRem/ossRem sekarang berarti Tris Ace/Oss Ace: hitungan lama (kartu 2) dihapus sekali.
