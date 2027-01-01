@@ -1,5 +1,5 @@
 // Tutup celah pesan room saat bermain, kode game, dan statistik posisi #1-#4.
-import { RemRoomDO as Base } from "./room-score.js";
+import { RemRoomDO as Base } from "./room-matchmaking.js";
 
 // Pesan yang tidak boleh dikirim pemain selama permainannya masih berjalan.
 const LOCKED = ["requestStartRoom", "votePlayAgain", "leaveRoomNow", "createCustomRoom", "joinCustomRoom", "joinRankQueue", "joinClassicQueue", "deleteCustomRoom", "leaveCustomRoom"];
