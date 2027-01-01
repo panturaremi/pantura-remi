@@ -1,1 +1,1 @@
-r28 captcha; poin Bot Pro dipulihkan
+r29 batas daftar 3 akun per IP per jam

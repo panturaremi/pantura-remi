@@ -5,13 +5,20 @@ import { RemRoomDO as Base } from "./room-score.js";
 const LOCKED = ["requestStartRoom", "votePlayAgain", "leaveRoomNow", "createCustomRoom", "joinCustomRoom", "joinRankQueue", "joinClassicQueue", "deleteCustomRoom", "leaveCustomRoom"];
 // Login dan daftar wajib lolos Cloudflare Turnstile.
 const AUTH = ["loginAccount", "loginByName", "registerAccount", "registerSimple"];
+// Pendaftaran dibatasi per IP. Yang dihitung hanya akun yang berhasil dibuat.
+const REGISTER = ["registerAccount", "registerSimple"];
+const REG_LIMIT = 3, HOUR = 60 * 60 * 1000;
 const empty = () => ({ rank: [0, 0, 0, 0], classic: [0, 0, 0, 0] });
 
 export class RemRoomDO extends Base {
   async gate(ws, ev, ip) {
     let event = "";
     try { event = JSON.parse(ev.data).event; } catch {}
-    if (AUTH.includes(event) && this.captchaOn()) return (await this.captcha(ws, ev, ip)) && super.gate(ws, ev, ip);
+    if (AUTH.includes(event)) {
+      if (this.captchaOn() && !(await this.captcha(ws, ev, ip))) return false;
+      if (REGISTER.includes(event) && !(await this.registerLimit(ws, ev, ip))) return false;
+      return super.gate(ws, ev, ip);
+    }
     const meta = this.wsMeta.get(ws), key = meta?.key;
     if (event === "getPositions") {
       // Pemeriksaan jalan sekali per lapisan, jawabannya cukup sekali.
@@ -71,6 +78,44 @@ export class RemRoomDO extends Base {
       });
       return (await res.json()).success === true;
     } catch (e) { console.error("captcha", e); return false; }
+  }
+
+  registerLimit(ws, ev, ip) {
+    this.limited ||= new WeakMap();
+    const last = this.limited.get(ws);
+    if (last?.data === ev.data) return last.result;
+    const result = this.reserveRegister(ev.data, ip).then((wait) => {
+      if (wait) this.sendSocket(ws, { event: "authError", data: `Maksimal ${REG_LIMIT} akun per jam dari jaringan ini. Coba lagi ${wait} menit lagi.` });
+      return !wait;
+    });
+    this.limited.set(ws, { data: ev.data, result });
+    setTimeout(() => this.limited.delete(ws), 0);
+    return result;
+  }
+
+  // Mengembalikan 0 kalau boleh, atau sisa menit kalau sudah mencapai batas.
+  async reserveRegister(raw, ip) {
+    const name = this.norm(JSON.parse(raw).data?.username);
+    const done = ((await this.state.storage.get(`regip:${ip}`)) || []).filter((at) => Date.now() - at < HOUR);
+    // Yang sedang diproses ikut dihitung supaya tidak bisa ditembak serentak.
+    this.pendingReg ||= new Map();
+    for (const [key, p] of this.pendingReg) if (Date.now() - p.at > 15000) this.pendingReg.delete(key);
+    const others = [...this.pendingReg].filter(([key, p]) => p.ip === ip && key !== name).length;
+    if (done.length + others >= REG_LIMIT) return Math.max(1, Math.ceil((HOUR - (Date.now() - (done[0] || Date.now()))) / 60000));
+    this.pendingReg.set(name, { ip, at: Date.now() });
+    return 0;
+  }
+
+  async fsCreatePlayer(account) {
+    const created = await super.fsCreatePlayer(account);
+    const name = this.norm(account.username), pending = this.pendingReg?.get(name);
+    if (created && pending) {
+      const key = `regip:${pending.ip}`;
+      const done = ((await this.state.storage.get(key)) || []).filter((at) => Date.now() - at < HOUR);
+      await this.state.storage.put(key, [...done, Date.now()]);
+    }
+    this.pendingReg?.delete(name);
+    return created;
   }
 
   // Kode room untuk masuk; kode game baru dibuat tiap permainan dimulai.
