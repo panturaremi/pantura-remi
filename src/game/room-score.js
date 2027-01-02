@@ -1,6 +1,8 @@
-// Poin Ranked: +20 / 0 / -8 / -12, BOM 4 poin, lantai 0, perisai naik tier, menyerah = posisi 4.
+// Poin Ranked: +20 / 0 / -8 / -12, BOM 4 poin, lantai 0, perisai naik tier, Rank Gate.
+// Menyerah atau putus memakai sistem bawaan: pertandingan tidak dihitung (invalid).
 import { RemRoomDO as Base } from "./room-bots.js";
 import { getRankTierInfo } from "./ranks.js";
+import { applyGate } from "./rank-gate.js";
 
 const DELTAS = [20, 0, -8, -12];
 const BOM = 4; // dipindahkan dari korban BOM ke pelakunya
@@ -28,32 +30,32 @@ export class RemRoomDO extends Base {
 
   async finishMatch(room, winnerKey, reason, bombedKey = null) {
     if (room.mode !== "rank" || !room.started) return super.finishMatch(room, winnerKey, reason, bombedKey);
-    const forfeit = room.forfeit || null;
-    const order = this.standing(room, winnerKey, forfeit || bombedKey);
+    const order = this.standing(room, winnerKey, bombedKey);
     await this.seedBots();
     const all = await this.fsGetPlayers();
     this.shields ||= (await this.state.storage.get("shield_v1")) || {};
     const result = new Map();
     order.forEach((p, i) => {
       let delta = DELTAS[i] ?? DELTAS[3];
-      if (bombedKey && !forfeit) delta += p.key === winnerKey ? BOM : p.key === bombedKey ? -BOM : 0;
+      if (bombedKey) delta += p.key === winnerKey ? BOM : p.key === bombedKey ? -BOM : 0;
       // Bot Pro memakai akun Firebase-nya (ID di bawah 6 digit) sehingga poinnya ikut naik turun.
       const doc = p.bot ? this.botAccount(all, p.name) : all.find((d) => d.userId === p.userId);
       const bot = p.bot ? this.roster?.find((b) => this.norm(b.name) === this.norm(p.name)) : null;
       const old = doc?.rankPoints ?? bot?.points;
-      let points = null;
+      let points = null, gate = null;
       if (old !== undefined) {
         const floor = getRankTierInfo(old).min;
         points = Math.max(0, old + delta);
-        // Perisai tidak berlaku untuk yang menyerah.
-        if (this.shields[p.userId] && p.key !== forfeit) {
+        if (this.shields[p.userId]) {
           points = Math.max(points, floor);
           if (--this.shields[p.userId] <= 0) delete this.shields[p.userId];
         }
+        // Rank Gate hanya untuk pemain; status lulus Geng Cupu tersimpan permanen.
+        if (!p.bot) ({ points, gate } = applyGate(old, points, { cupu: !!this.progress(p.userId).cupu.done }));
         if (getRankTierInfo(points).min > floor) this.shields[p.userId] = SHIELD;
         delta = points - old;
       }
-      result.set(p.userId, { place: i + 1, delta, points, key: p.key, docId: doc?.docId, bot, isBot: !!p.bot });
+      result.set(p.userId, { place: i + 1, delta, points, gate, key: p.key, docId: doc?.docId, bot, isBot: !!p.bot });
     });
     (this.results4 ||= new Set()).add(result);
     try {
@@ -110,48 +112,12 @@ export class RemRoomDO extends Base {
         data.summary.sort((a, b) => result.get(a.userId).place - result.get(b.userId).place);
         for (const s of data.summary) {
           const r = result.get(s.userId);
-          Object.assign(s, { deltaRank: r.delta, deltaText: `#${r.place} (${r.delta > 0 ? "+" : ""}${r.delta})` });
+          const held = r.gate ? ` · tertahan di ${r.points}: selesaikan tantangan ${r.gate.label} (${r.gate.streak} menang beruntun)` : "";
+          Object.assign(s, { deltaRank: r.delta, deltaText: `#${r.place} (${r.delta > 0 ? "+" : ""}${r.delta})${held}` });
         }
       }
     }
     return super.emitToUser(key, event, data);
-  }
-
-  // Menyerah atau putus di Rank: pelaku jadi posisi 4, yang lain dinilai dari sisa kartu.
-  async forfeit(room, key) {
-    const quitter = room.players.find((p) => p.key === key);
-    if (!quitter || !room.started) return;
-    const winner = this.standing(room, null, key)[0];
-    const doc = (await this.fsGetPlayers()).find((d) => d.userId === quitter.userId);
-    const before = doc?.creditScore;
-    if (doc) {
-      // Penilaian bawaan menambah +1 kredit, jadi dikurangi 6 supaya total -5.
-      await this.fsPatchPlayer(doc.docId, { creditScore: { integerValue: String(Math.max(0, before - 6)) } }, ["creditScore"]);
-    }
-    room.forfeit = key;
-    (room.quit ||= []).push(key);
-    room.disconnectDeadlines = {};
-    await this.finishMatch(room, winner.key, `${quitter.name} menyerah atau terputus`);
-    // Angka di peringatan disamakan dengan kredit akhir.
-    if (doc && this.warns?.[quitter.userId]) this.warns[quitter.userId] = this.warns[quitter.userId].replace(/ke \d+/, `ke ${Math.max(0, before - 6) + 1}`);
-    this.rooms.delete(room.code);
-    this.markDirty();
-    await this.persist();
-  }
-
-  startRoomGame(room, opts) {
-    delete room.forfeit;
-    return super.startRoomGame(room, opts);
-  }
-
-  async handleSurrender(room, playerKey, ...rest) {
-    if (room.mode === "rank") return this.forfeit(room, playerKey);
-    return super.handleSurrender(room, playerKey, ...rest);
-  }
-
-  async abortMatchPenalty(room, culpritKey, ...rest) {
-    if (room.mode === "rank") return this.forfeit(room, culpritKey);
-    return super.abortMatchPenalty(room, culpritKey, ...rest);
   }
 
   // Tab Bot Pro berisi akun dengan ID di bawah 6 digit, ditambah bot buatan admin.
