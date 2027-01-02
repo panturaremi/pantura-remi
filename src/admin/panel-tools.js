@@ -1,5 +1,32 @@
 // Tambahan panel admin: tab Store dan catatan kuota di Ringkasan.
 const SCRIPT = `var storeBox = null;
+function botsTab() {
+  var host = box([line("Memuat...")]);
+  function form(b) {
+    var name = inp("Nama bot", b.name), id = inp("ID bot (1-5 angka)", b.botId, "number"), points = inp("Poin rank", b.points, "number");
+    var parts = [line("Nama"), name, line("ID"), id, line("Poin rank"), points,
+      btn(b.id ? "Simpan bot" : "Tambah akun Bot Pro", function () { send({ id: b.id, name: name.value, botId: id.value, points: points.value }); })];
+    if (b.id) {
+      var places = b.places || [0, 0, 0, 0], total = places.reduce(function (x, y) { return x + y; }, 0);
+      parts.push(el("b", { textContent: "Achievement" }),
+        box([stat("Mengalahkan pemain", (b.beaten || 0) + "x"), stat("Menang #1", b.wins + "x")], "row"),
+        box([stat("BOM ke pemain", (b.given || 0) + "x"), stat("Kena BOM", (b.taken || 0) + "x")], "row"),
+        line("Beruntun: " + b.streak + " (terbaik " + b.best + ")"),
+        el("b", { textContent: "Total pertandingan: " + total }),
+        box(places.map(function (n, i) { return stat("Posisi " + (i + 1), n + "x (" + (total ? Math.round(n / total * 100) : 0) + "%)"); }), "row"),
+        sure("Hapus bot dan akunnya", function () { send({ id: b.id, remove: true }); }));
+    }
+    return box(parts);
+  }
+  function show(bots) {
+    var list = bots.map(function (b) { return el("details", { className: "card" }, [el("summary", { textContent: b.name + " #" + (b.botId || "?") + " \u00b7 " + b.points + " poin" }), form(b)]); });
+    host.replaceChildren.apply(host, [el("details", { className: "card" }, [el("summary", { textContent: "\u2795 Tambah akun Bot Pro" }), form({ name: "", botId: "", points: 3000 })])].concat(list));
+  }
+  async function load() { var d = await api("/api/yuki/bots"); if (d.ok) { say(""); show(d.bots); } }
+  async function send(body) { var d = await api("/api/yuki/bots", body); if (d.ok) show(d.bots); }
+  load();
+  return host;
+}
 function posBox(p) {
   var out = [];
   [["rank", "Rank"], ["classic", "Classic"]].forEach(function (m) {
@@ -44,9 +71,13 @@ function usageBox() {
 
 export function withTools(html) {
   return html
+    // Kartu Bot Pro di bawah panel dipindah menjadi tab sendiri.
+    .replace(/<script>\s*\(function \(\) \{\s*var host[\s\S]*?<\/script>/, "")
     .replace("function draw() {", () => SCRIPT + "function draw() {")
     .replace('box([stat("Beruntun tertinggi Geng Cupu"', 'posBox(d.positions), box([stat("Beruntun tertinggi Geng Cupu"')
     .replace('["shop", "Katalog"]', '["shop", "Store"]')
+    .replace('["admin", "Admin"]]', '["bots", "Bot Pro"], ["admin", "Admin"]]')
+    .replace('if (tab === "admin") {', 'if (tab === "bots") body.append(botsTab());\n  if (tab === "admin") {')
     .replace('btn("Segarkan", load));', 'btn("Segarkan", load), usageBox());')
     .replace('if (tab === "shop") body.append.apply(body, data.items.map(item).concat([item({ id: "", name: "", price: "", type: "" })]));', 'if (tab === "shop") body.append(storeFrame());');
 }
